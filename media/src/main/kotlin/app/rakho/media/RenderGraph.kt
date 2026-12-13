@@ -43,6 +43,8 @@ class RenderGraph(
      */
     private val durationsUs: (SourceId) -> Long,
     private val typeface: Typeface = Typeface.DEFAULT,
+    /** Each source's measured frame rate ([SourceInfo.frameRate]), or null if unknown. */
+    private val frameRates: (SourceId) -> Float? = { null },
 ) {
     /** A video-only composition for one section, with captions at absolute timeline frames. */
     fun section(timeline: Timeline, section: SectionPlan, profile: OutputProfile, extraEffects: List<Effect> = emptyList()): Composition {
@@ -52,7 +54,7 @@ class RenderGraph(
             val endUs = piece.sourceStartUs + timeline.rate.startUs(piece.timelineRange.length)
             item(piece.sourceId, piece.sourceStartUs, endUs)
                 .setRemoveAudio(true)
-                .setEffects(Effects(emptyList(), listOf(dropToRate(timeline)) + Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
+                .setEffects(Effects(emptyList(), listOfNotNull(dropToRate(timeline, piece.sourceId)) + Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
                 .build()
         }
         val captions = timeline.captions.filter { it.range.overlaps(section.range) }
@@ -73,7 +75,7 @@ class RenderGraph(
         val video = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)).addItems(timeline.clips.map { clip ->
             item(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate))
                 .setEffects(Effects(listOf(gain(if (clip.muted) 0f else clip.volume)),
-                    listOfNotNull(dropToRate(timeline).takeIf { forExport }) + Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
+                    listOfNotNull(dropToRate(timeline, clip.sourceId).takeIf { forExport }) + Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
                 .build()
         }).build()
         val overlay = if (timeline.captions.isEmpty()) emptyList() else listOf<Effect>(
@@ -126,13 +128,19 @@ class RenderGraph(
     }
 
     /**
-     * Keeps at most one picture per project frame: a 60 fps clip in a 30 fps project would
-     * otherwise give a section more pictures than frames, which can't be placed (issue #54).
-     * Media3's default strategy keeps the picture closest to each target interval; slower or
-     * variable-rate clips pass through unchanged. First in the chain, so later effects do less work.
+     * Keeps at most one picture per project frame for clips recorded faster than the project: a
+     * 60 fps clip in a 30 fps project would otherwise give a section more pictures than frames,
+     * which can't be placed (issue #54). Media3's default strategy keeps the picture closest to
+     * each target interval. First in the chain, so later effects do less work.
+     *
+     * Only for clips measured faster than the project: on 30 fps input the same effect dropped
+     * one frame per section in CI (1,188 of 1,200 frames), so it is never applied "just in case".
      */
-    private fun dropToRate(timeline: Timeline): Effect =
-        FrameDropEffect.createDefaultFrameDropEffect(timeline.rate.numerator.toFloat() / timeline.rate.denominator)
+    private fun dropToRate(timeline: Timeline, source: SourceId): Effect? {
+        val project = timeline.rate.numerator.toFloat() / timeline.rate.denominator
+        val clip = frameRates(source) ?: return null
+        return if (clip > project * HIGH_RATE_MARGIN) FrameDropEffect.createDefaultFrameDropEffect(project) else null
+    }
 
     /** An item showing [startUs, endUs) of [source], with the source's full duration declared. */
     private fun item(source: SourceId, startUs: Long, endUs: Long): EditedMediaItem.Builder =
@@ -147,6 +155,9 @@ class RenderGraph(
             .build()
 
     companion object {
+        /** Faster than the project by more than timestamp jitter: 31.5 fps and up in a 30 fps project. */
+        private const val HIGH_RATE_MARGIN = 1.05f
+
         /** One transform for rotation, fit and fill. Transformer applies container rotation before effects. */
         fun canvasTransform(canvas: Canvas, profile: OutputProfile): Presentation =
             Presentation.createForWidthAndHeight(

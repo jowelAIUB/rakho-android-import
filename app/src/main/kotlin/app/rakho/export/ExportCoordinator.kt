@@ -143,6 +143,8 @@ class ExportCoordinator(
         // ---- Checks -------------------------------------------------------------------
         val ids = timeline.sourceIds
         val infos = sources.infos(ids).toMutableMap()
+        // Measured by this run's probe: frame rate is not stored, so it always describes the file as it is now.
+        val frameRates = mutableMapOf<SourceId, Float?>()
         val uris = sources.entities(ids).associate { SourceId(it.id) to it.uri.toUri() }.toMutableMap()
         for (id in ids) {
             val uri = uris[id] ?: return needInput(jobId, attempt, InputNeed.RELINK_SOURCE)
@@ -150,11 +152,14 @@ class ExportCoordinator(
                 ProbeResult.Missing -> { sources.setGrant(id, GrantState.MISSING); return needInput(jobId, attempt, InputNeed.RELINK_SOURCE) }
                 ProbeResult.Unavailable -> { sources.setGrant(id, GrantState.UNAVAILABLE_OFFLINE); return needInput(jobId, attempt, InputNeed.GRANT_ACCESS) }
                 is ProbeResult.Unsupported -> return fail(jobId, attempt, JobFailure(FailureKind.DECODER_UNAVAILABLE, code = probe.reason))
-                is ProbeResult.Readable -> if (infos[id]?.contentDigest == null) {
-                    // Identity must be verified before any section that reads this source can be reused.
-                    val digest = prober.digest(uri) ?: return needInput(jobId, attempt, InputNeed.GRANT_ACCESS)
-                    sources.setDigest(id, digest)
-                    infos[id] = (infos[id] ?: probe.info).copy(contentDigest = digest)
+                is ProbeResult.Readable -> {
+                    frameRates[id] = probe.info.frameRate
+                    if (infos[id]?.contentDigest == null) {
+                        // Identity must be verified before any section that reads this source can be reused.
+                        val digest = prober.digest(uri) ?: return needInput(jobId, attempt, InputNeed.GRANT_ACCESS)
+                        sources.setDigest(id, digest)
+                        infos[id] = (infos[id] ?: probe.info).copy(contentDigest = digest)
+                    }
                 }
             }
         }
@@ -193,7 +198,7 @@ class ExportCoordinator(
         event(jobId, JobEvent.SectionVerified(attempt, reuse))
 
         // ---- Video ----------------------------------------------------------------------
-        val graph = RenderGraph({ uris.getValue(it) }, { infos.getValue(it).durationUs })
+        val graph = RenderGraph({ uris.getValue(it) }, { infos.getValue(it).durationUs }, frameRates = { frameRates[it] })
         val output = File(store.jobDir(jobId), OUTPUT)
         // Every export renders single-clip sections and joins them by remuxing. Emulator runs showed
         // Media3 occasionally showing a stale picture where two clips meet inside one composition,

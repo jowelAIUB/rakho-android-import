@@ -34,6 +34,30 @@ sealed interface ProbeResult {
 @OptIn(UnstableApi::class)
 class SourceProber(private val context: Context) {
 
+    /**
+     * Average pictures per second over the first [RATE_WINDOW_US] of the track, from the picture
+     * times themselves: container frame-rate fields are often missing or nominal ("30") on
+     * variable-rate camera files. Only timestamps are read, no picture data.
+     */
+    private fun measureFrameRate(extractor: MediaExtractorCompat, track: Int): Float? {
+        extractor.selectTrack(track)
+        var first = Long.MAX_VALUE
+        var last = Long.MIN_VALUE
+        var count = 0
+        while (count < MAX_RATE_SAMPLES) {
+            val t = extractor.sampleTime
+            if (t < 0) break
+            if (first != Long.MAX_VALUE && t > first + RATE_WINDOW_US) break
+            first = minOf(first, t)
+            last = maxOf(last, t)
+            count++
+            if (!extractor.advance()) break
+        }
+        extractor.unselectTrack(track)
+        if (count < 2 || last <= first) return null
+        return ((count - 1) * 1_000_000.0 / (last - first)).toFloat()
+    }
+
     suspend fun probe(id: SourceId, uri: Uri): ProbeResult = withContext(Dispatchers.IO) {
         // File URIs (app-private compatibility copies, test fixtures) have no provider to query.
         val (name, size) = if (uri.scheme == "file") {
@@ -62,11 +86,12 @@ class SourceProber(private val context: Context) {
         }
         try {
             var video: MediaFormat? = null
+            var videoTrack = -1
             var audio: MediaFormat? = null
             for (i in 0 until extractor.trackCount) {
                 val f = extractor.getTrackFormat(i)
                 val mime = f.getString(MediaFormat.KEY_MIME) ?: continue
-                if (video == null && mime.startsWith("video/")) video = f
+                if (video == null && mime.startsWith("video/")) { video = f; videoTrack = i }
                 if (audio == null && mime.startsWith("audio/")) audio = f
             }
             val duration = listOfNotNull(video, audio).maxOfOrNull { if (it.containsKey(MediaFormat.KEY_DURATION)) it.getLong(MediaFormat.KEY_DURATION) else 0L } ?: 0L
@@ -84,6 +109,7 @@ class SourceProber(private val context: Context) {
                 audioMime = audio?.getString(MediaFormat.KEY_MIME),
                 isHdr = transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG,
                 sizeBytes = size,
+                frameRate = if (videoTrack >= 0) measureFrameRate(extractor, videoTrack) else null,
             )
             ProbeResult.Readable(info, name, context.contentResolver.getType(uri))
         } finally {
@@ -112,3 +138,7 @@ class SourceProber(private val context: Context) {
         md.digest().joinToString("") { "%02x".format(it) }
     }
 }
+
+/** How much of the video track measures its frame rate: enough for a stable average, fast to read. */
+private const val RATE_WINDOW_US = 3_000_000L
+private const val MAX_RATE_SAMPLES = 400

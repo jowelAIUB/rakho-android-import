@@ -34,6 +34,11 @@ data class SourceInfo(
     val isHdr: Boolean = false,
     val sizeBytes: Long = 0,
     val contentDigest: String? = null,
+    /**
+     * Average pictures per second measured at the start of the video track, or null if unknown.
+     * Measured on every probe (not stored), so an export always sees the file as it is now.
+     */
+    val frameRate: Float? = null,
 ) {
     init {
         require(durationUs >= 0) { "negative source duration" }
