@@ -27,7 +27,7 @@ class PortraitQualityExportTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val graph = context.graph
 
-    private fun export(quality: Quality) = runBlocking {
+    private fun export(quality: Quality): Unit = runBlocking {
         val dir = FixtureProject.dir(context, InstrumentationRegistry.getArguments())
         val (revision, timeline) = FixtureProject.import(graph, dir)
         val projectId = graph.projects.loadRevision(revision.toLong())!!.first.projectId
@@ -43,9 +43,14 @@ class PortraitQualityExportTest {
             .use { input -> out.outputStream().use { input.copyTo(it) } }
     }
 
+    // Block bodies: JUnit requires void test methods (an expression body returned the copy's Long).
     @Test
-    fun exports720pPortrait() = export(Quality.P720)
+    fun exports720pPortrait() {
+        export(Quality.P720)
+    }
 
     @Test
-    fun exports1080pPortrait() = export(Quality.P1080)
+    fun exports1080pPortrait() {
+        export(Quality.P1080)
+    }
 }
