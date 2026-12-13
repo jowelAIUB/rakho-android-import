@@ -49,6 +49,9 @@ class Api37BisectTest {
         effects: List<Effect> = listOf(Presentation.createForWidthAndHeight(360, 640, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)),
         portrait: Boolean = false,
         rakhoEncoder: Boolean = false,
+        bitrate: Int? = null,
+        iFrameSeconds: Float? = null,
+        fallback: Boolean? = null,
     ) {
         val uri = input()
         val item = MediaItem.Builder().setUri(uri).apply {
@@ -61,6 +64,13 @@ class Api37BisectTest {
         var error: ExportException? = null
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val builder = Transformer.Builder(context).setVideoMimeType(MimeTypes.VIDEO_H264).setPortraitEncodingEnabled(portrait)
+            if (bitrate != null || iFrameSeconds != null || fallback != null) {
+                val settings = VideoEncoderSettings.Builder()
+                bitrate?.let { settings.setBitrate(it) }
+                iFrameSeconds?.let { settings.setiFrameIntervalSeconds(it) }
+                builder.setEncoderFactory(DefaultEncoderFactory.Builder(context).setRequestedVideoEncoderSettings(settings.build())
+                    .setEnableFallback(fallback ?: true).build())
+            }
             if (rakhoEncoder) {
                 builder.setEncoderFactory(DefaultEncoderFactory.Builder(context)
                     .setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(1_500_000).setiFrameIntervalSeconds(4f).build())
@@ -80,6 +90,14 @@ class Api37BisectTest {
 
     private fun watch(): Effect = OverlayEffect(ImmutableList.of<TextureOverlay>(FrameWatch(FrameRate.FPS_30, 0)))
 
+    /** A transparent overlay like FrameWatch but 64x64: is the 1x1 texture the trigger? */
+    private fun bigOverlay(): Effect = OverlayEffect(ImmutableList.of<TextureOverlay>(object : androidx.media3.effect.BitmapOverlay() {
+        private val bitmap = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888)
+        override fun getBitmap(presentationTimeUs: Long) = bitmap
+    }))
+
+    private val scale get() = Presentation.createForWidthAndHeight(360, 640, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP)
+
     @Test fun rung1_gpuScaleAndEncode() = run()
     @Test fun rung2_plusPortraitEncoding() = run(portrait = true)
     @Test fun rung3_plusRakhoEncoderSettings() = run(portrait = true, rakhoEncoder = true)
@@ -87,4 +105,11 @@ class Api37BisectTest {
     @Test fun rung5_plusFrameWatchOverlay() = run(clip = true, portrait = true, rakhoEncoder = true,
         effects = listOf(Presentation.createForWidthAndHeight(360, 640, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP), watch()))
     @Test fun rung6_overlayOnlyNoRakhoSettings() = run(effects = listOf(Presentation.createForWidthAndHeight(360, 640, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP), watch()))
+
+    // Round 12: split each trigger (portrait encoding on, as in Rakho).
+    @Test fun split_a_bitrateOnly() = run(portrait = true, bitrate = 1_500_000)
+    @Test fun split_b_keyFrameEvery4sOnly() = run(portrait = true, iFrameSeconds = 4f)
+    @Test fun split_c_fallbackOffOnly() = run(portrait = true, fallback = false)
+    @Test fun split_d_frameWatch1x1Control() = run(portrait = true, effects = listOf(scale, watch()))
+    @Test fun split_e_overlay64x64() = run(portrait = true, effects = listOf(scale, bigOverlay()))
 }
