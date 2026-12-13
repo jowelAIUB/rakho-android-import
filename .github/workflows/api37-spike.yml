@@ -25,8 +25,10 @@ jobs:
         # Run 7: google_apis installs failed (system_server broken pipe); google_atd and default
         # ran the tests but the encoder was released mid-stream, with emulator ColorBuffer errors.
         # Run 8: which emulator GPU mode lets the encoder surface work on google_atd.
+        # Run 8: all three GPU modes fail identically (7/9 tests, ENCODE_ERROR). Run 9: baselines
+        # without Rakho code (Media3 with no effects; raw MediaCodec) on google_atd.
         target: [google_atd]
-        gpu: [swiftshader_indirect, guest, angle_indirect]
+        gpu: [swiftshader_indirect]
         attempt: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -68,6 +70,16 @@ jobs:
           disk-size: 6000M
           emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot
           script: bash tools/ci/emulator_export.sh fixtures/e2e evidence
+      - name: Every test case and its result
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import glob, xml.etree.ElementTree as ET
+          for path in glob.glob('app/build/outputs/androidTest-results/**/*.xml', recursive=True):
+              for c in ET.parse(path).getroot().iter('testcase'):
+                  state = 'FAIL' if c.find('failure') is not None or c.find('error') is not None else 'SKIP' if c.find('skipped') is not None else 'PASS'
+                  print(f"{state} {c.get('classname')}.{c.get('name')}")
+          PY
       - name: Verify every exported frame, join and click
         run: |
           status=0

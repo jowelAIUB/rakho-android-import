@@ -8,7 +8,7 @@ out="$2"
 pkg=app.rakho.debug
 remote=/data/local/tmp/rakho-fixture
 # The end-to-end classes: run by Gradle below, then required to have run (issue #77).
-classes=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest
+classes=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.Api37BaselineEncodeTest
 
 mkdir -p "$out"
 tools/ci/wait_for_device.sh
