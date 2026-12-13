@@ -16,13 +16,15 @@ env:
 
 jobs:
   attempt:
-    name: API 37 attempt ${{ matrix.attempt }}
+    name: API 37 ${{ matrix.target }} attempt ${{ matrix.attempt }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        attempt: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        # Run 7: which 37.0 system image works (google_atd is Google's image for automated tests).
+        target: [google_apis, google_atd, default]
+        attempt: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/emulator-host
@@ -56,7 +58,7 @@ jobs:
           # SDK packages are named android-37.0 from Android 17 on. Quoted: YAML reads 37.0 as the number 37 (runs 1 and 2).
           api-level: "37.0"
           arch: x86_64
-          target: google_apis
+          target: ${{ matrix.target }}
           # Google: Android 17 phone images need at least 4 GB of RAM.
           ram-size: 4096M
           disable-animations: true
@@ -81,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: api37-attempt-${{ matrix.attempt }}
+          name: api37-${{ matrix.target }}-attempt-${{ matrix.attempt }}
           path: |
             evidence/
             */build/reports/androidTests/

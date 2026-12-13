@@ -24,6 +24,9 @@ while [ $((SECONDS - start)) -lt "$timeout" ]; do
     streak=$((streak + 1))
     if [ "$streak" -ge 3 ]; then
       echo "device ready after $((SECONDS - start)) s"
+      # Free space where APKs are installed: installs that need storage freed first crashed
+      # inside system_server on Android 17 (issue #56).
+      adb shell df -h /data | tail -1
       exit 0
     fi
   else
