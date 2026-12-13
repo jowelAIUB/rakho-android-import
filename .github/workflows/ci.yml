@@ -71,7 +71,9 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Self-tests
-        run: python -m unittest discover -s tools/fixture -v
+        run: |
+          python -m unittest discover -s tools/fixture -v
+          python -m unittest discover -s tools/ci -p 'test_*.py' -v
 
   unit:
     name: Unit tests and coverage gate
@@ -202,6 +204,12 @@ jobs:
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest
+      - name: Check the tests ran
+        # Gradle reports success even when the APK never installed and no test ran (issue #77).
+        run: >
+          python3 tools/ci/assert_tests_ran.py
+          --expect-class app.rakho.AppSmokeTest --expect-class app.rakho.media.AacPrimingDeviceTest
+          '**/build/outputs/androidTest-results/**/*.xml'
       - name: Explain failures
         if: failure()
         run: python3 tools/ci/print_test_failures.py '**/build/outputs/androidTest-results/**/*.xml'

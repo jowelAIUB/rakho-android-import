@@ -7,6 +7,8 @@ fixture="$1"
 out="$2"
 pkg=app.rakho.debug
 remote=/data/local/tmp/rakho-fixture
+# The end-to-end classes: run by Gradle below, then required to have run (issue #77).
+classes=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest
 
 mkdir -p "$out"
 adb wait-for-device
@@ -20,7 +22,7 @@ done
 adb logcat -c || true
 if ! ./gradlew --console=plain :app:connectedDebugAndroidTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
-  -Pandroid.testInstrumentationRunnerArguments.class=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest \
+  -Pandroid.testInstrumentationRunnerArguments.class="$classes" \
   -Pandroid.testInstrumentationRunnerArguments.fixtureDir="$remote"; then
   python3 tools/ci/print_test_failures.py 'app/build/outputs/androidTest-results/**/*.xml'
   echo "::group::logcat (errors and the app)"
@@ -28,6 +30,11 @@ if ! ./gradlew --console=plain :app:connectedDebugAndroidTest \
   echo "::endgroup::"
   exit 1
 fi
+
+# Gradle reports success even when the APK never installed and no test ran (issue #77).
+expect=()
+for c in ${classes//,/ }; do expect+=(--expect-class "$c"); done
+python3 tools/ci/assert_tests_ran.py "${expect[@]}" 'app/build/outputs/androidTest-results/**/*.xml'
 
 # The test leaves its results in app-private storage; run-as reads them from the debug build.
 # Gradle is told to leave the app installed; otherwise its private files are gone by now.
