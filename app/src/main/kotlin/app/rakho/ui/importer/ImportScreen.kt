@@ -25,6 +25,12 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.core.net.toUri
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.pluralStringResource
@@ -47,6 +53,26 @@ fun ImportScreen(graph: AppGraph, onBack: () -> Unit, onCreated: (String) -> Uni
     // The system photo picker: no storage permission, user-selected items only.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_CLIPS)) { uris -> vm.add(uris) }
     val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
+    // Record with the phone's camera app straight into the gallery, then add the clip.
+    val context = LocalContext.current
+    val canRecord = remember { CameraCapture.available(context) }
+    var recordTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var recordFailed by rememberSaveable { mutableStateOf(false) }
+    val recorder = rememberLauncherForActivityResult(ActivityResultContracts.CaptureVideo()) { recorded ->
+        val uri = recordTarget?.toUri() ?: return@rememberLauncherForActivityResult
+        recordTarget = null
+        if (recorded) vm.add(listOf(uri), persist = false) else CameraCapture.discard(context, uri)
+    }
+    val record = {
+        val target = CameraCapture.newTarget(context)
+        if (target == null) {
+            recordFailed = true
+        } else {
+            recordFailed = false
+            recordTarget = target.toString()
+            recorder.launch(target)
+        }
+    }
     val defaultName = stringResource(R.string.import_default_name)
 
     Column(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -78,7 +104,13 @@ fun ImportScreen(graph: AppGraph, onBack: () -> Unit, onCreated: (String) -> Uni
                 }
             }
         }
-        OutlinedButton(onClick = pick, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.import_add)) }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = pick, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.import_add)) }
+            if (canRecord) {
+                OutlinedButton(onClick = record, modifier = Modifier.weight(1f)) { Text(stringResource(R.string.import_record)) }
+            }
+        }
+        if (recordFailed) Text(stringResource(R.string.import_record_failed), color = Rakho.Warning)
         if (s.failed) Text(stringResource(R.string.save_failed), color = Rakho.Warning)
         PrimaryButton(stringResource(R.string.import_start), { vm.create(defaultName, onCreated) },
             enabled = s.clips.isNotEmpty() && !s.creating && !s.probing)

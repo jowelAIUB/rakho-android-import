@@ -8,7 +8,15 @@
     <!-- Progress notification; requested when the first export starts. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- No storage, camera, microphone or network permission: media comes from the system
-         photo picker and finished videos are published through MediaStore. -->
+         photo picker or the phone's own camera app, and finished videos are published through
+         MediaStore. -->
+
+    <!-- Lets Rakho see whether a camera app can record video (Android 11+ package visibility). -->
+    <queries>
+        <intent>
+            <action android:name="android.media.action.VIDEO_CAPTURE" />
+        </intent>
+    </queries>
 
     <application
         android:name=".RakhoApp"

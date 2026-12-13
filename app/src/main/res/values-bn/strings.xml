@@ -156,4 +156,6 @@
     <string name="crash_view">রিপোর্ট দেখুন</string>
     <string name="crash_dismiss">বাদ দিন</string>
     <string name="crash_share">রিপোর্ট শেয়ার</string>
+    <string name="import_record">ভিডিও রেকর্ড</string>
+    <string name="import_record_failed">রেকর্ড শুরু করা যায়নি। ফোনে জায়গা ও ক্যামেরা অ্যাপ আছে কিনা দেখুন।</string>
 </resources>

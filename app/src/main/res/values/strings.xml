@@ -180,4 +180,6 @@
     <string name="crash_view">View report</string>
     <string name="crash_dismiss">Dismiss</string>
     <string name="crash_share">Share report</string>
+    <string name="import_record">Record video</string>
+    <string name="import_record_failed">Could not start recording. Check that your phone has space and a camera app.</string>
 </resources>
