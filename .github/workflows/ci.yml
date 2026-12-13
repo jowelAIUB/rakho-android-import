@@ -231,7 +231,7 @@ jobs:
       - uses: ./.github/actions/fixture-tools
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - name: Generate a 360x640 fixture and a variable frame rate clip
+      - name: Generate a 360x640 fixture and camera-like clips
         run: |
           python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
           # A clip at a variable frame rate, as phone cameras record: every 29th frame is missing
@@ -239,6 +239,9 @@ jobs:
           ffmpeg -v error -y -f lavfi -i testsrc2=size=360x640:rate=30:duration=10 -f lavfi -i sine=frequency=440:duration=10 \
             -vf "select='not(eq(mod(n\,29)\,7))'" -fps_mode vfr -c:v libx264 -preset veryfast -pix_fmt yuv420p -bf 0 \
             -c:a aac -shortest fixtures/e2e/vfr.mp4
+          # 60 fps, as many phones record (issue #54): 360 pictures in 6 s.
+          ffmpeg -v error -y -f lavfi -i testsrc2=size=360x640:rate=60:duration=6 -f lavfi -i sine=frequency=330:duration=6 \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p -bf 0 -c:a aac -shortest fixtures/e2e/fps60.mp4
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Standard and rescued exports on the emulator

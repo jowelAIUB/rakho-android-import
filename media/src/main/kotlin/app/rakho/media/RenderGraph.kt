@@ -10,6 +10,7 @@ import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import androidx.media3.effect.TextureOverlay
@@ -51,7 +52,7 @@ class RenderGraph(
             val endUs = piece.sourceStartUs + timeline.rate.startUs(piece.timelineRange.length)
             item(piece.sourceId, piece.sourceStartUs, endUs)
                 .setRemoveAudio(true)
-                .setEffects(Effects(emptyList(), Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
+                .setEffects(Effects(emptyList(), listOf(dropToRate(timeline)) + Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
                 .build()
         }
         val captions = timeline.captions.filter { it.range.overlaps(section.range) }
@@ -63,13 +64,16 @@ class RenderGraph(
             .build()
     }
 
-    /** The whole timeline with audio, for the standard (non-sectioned) export path. */
-    fun full(timeline: Timeline, profile: OutputProfile, extraEffects: List<Effect> = emptyList()): Composition {
+    /**
+     * The whole timeline with audio: the editor preview, and the export's full-render fallback.
+     * [forExport] drops frames above the project rate, as sections do; the preview may play them.
+     */
+    fun full(timeline: Timeline, profile: OutputProfile, extraEffects: List<Effect> = emptyList(), forExport: Boolean = false): Composition {
         // Declaring both track types makes Transformer generate silence for clips without audio.
         val video = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)).addItems(timeline.clips.map { clip ->
             item(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate))
                 .setEffects(Effects(listOf(gain(if (clip.muted) 0f else clip.volume)),
-                    Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
+                    listOfNotNull(dropToRate(timeline).takeIf { forExport }) + Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
                 .build()
         }).build()
         val overlay = if (timeline.captions.isEmpty()) emptyList() else listOf<Effect>(
@@ -120,6 +124,15 @@ class RenderGraph(
             .build()
         return EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).addItem(item).build()
     }
+
+    /**
+     * Keeps at most one picture per project frame: a 60 fps clip in a 30 fps project would
+     * otherwise give a section more pictures than frames, which can't be placed (issue #54).
+     * Media3's default strategy keeps the picture closest to each target interval; slower or
+     * variable-rate clips pass through unchanged. First in the chain, so later effects do less work.
+     */
+    private fun dropToRate(timeline: Timeline): Effect =
+        FrameDropEffect.createDefaultFrameDropEffect(timeline.rate.numerator.toFloat() / timeline.rate.denominator)
 
     /** An item showing [startUs, endUs) of [source], with the source's full duration declared. */
     private fun item(source: SourceId, startUs: Long, endUs: Long): EditedMediaItem.Builder =

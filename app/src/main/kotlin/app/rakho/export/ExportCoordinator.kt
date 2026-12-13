@@ -249,7 +249,7 @@ class ExportCoordinator(
             is AssemblyCheck.FullRenderRequired -> {
                 val watch = BuildHooks.frameWatch(timeline.rate, 0)
                 try {
-                    renderer.renderFull(graph.full(timeline, profile, listOf(watchEffect(watch))), profile, output)
+                    renderer.renderFull(graph.full(timeline, profile, listOf(watchEffect(watch)), forExport = true), profile, output)
                 } catch (e: RenderException) {
                     return fail(jobId, attempt, JobFailure(kindOf(e), frame = watch.lastFrame, code = e.code.toString()))
                 }
@@ -379,7 +379,7 @@ class ExportCoordinator(
 
     companion object {
         /** Part of every section digest: bump when rendering output could change. */
-        const val RENDERER_VERSION = "media3-1.11.1-r1"
+        const val RENDERER_VERSION = "media3-1.11.1-r2"
         const val OUTPUT = "output.mp4"
     }
 }

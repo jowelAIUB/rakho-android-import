@@ -2,6 +2,7 @@ package app.rakho.media
 
 import android.net.Uri
 import androidx.media3.common.C
+import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.OverlayEffect
 import androidx.media3.effect.Presentation
 import app.rakho.domain.edit.EditResult
@@ -108,5 +109,34 @@ class RenderGraphTest {
         val shortSong = (editor.setMusic(base, MusicTrack(SourceId("m"), sourceStartUs = 50_000_000)) as EditResult.Applied).timeline
         assertThat(graph.full(shortSong, profile).sequences[1].editedMediaItems.single().mediaItem.clippingConfiguration.endPositionUs)
             .isEqualTo(60_000_000L)
+    }
+
+    private fun targetRate(effect: androidx.media3.common.Effect): Float =
+        FrameDropEffect::class.java.getDeclaredField("targetFrameRate").apply { isAccessible = true }.getFloat(effect)
+
+    @Test
+    fun `export drops frames above the project rate before any other effect (issue 54)`() {
+        val t = (editor.setLook(base, base.clips[0].id, Look("warm", 0.5f), allClips = false) as EditResult.Applied).timeline
+        for (section in plan(t).sections) {
+            val effects = graph.section(t, section, profile).sequences.single().editedMediaItems.single().effects.videoEffects
+            assertThat(effects.first()).isInstanceOf(FrameDropEffect::class.java)
+            assertThat(targetRate(effects.first())).isEqualTo(30f)
+            assertThat(effects.count { it is FrameDropEffect }).isEqualTo(1)
+        }
+        val fallback = graph.full(t, profile, forExport = true).sequences[0].editedMediaItems
+        assertThat(fallback.all { it.effects.videoEffects.first() is FrameDropEffect }).isTrue()
+    }
+
+    @Test
+    fun `the preview keeps every frame`() {
+        val preview = graph.full(base, profile).sequences[0].editedMediaItems
+        assertThat(preview.none { item -> item.effects.videoEffects.any { it is FrameDropEffect } }).isTrue()
+    }
+
+    @Test
+    fun `frame dropping follows the project rate`() {
+        val ntsc = base.copy(rate = app.rakho.domain.time.FrameRate(30000, 1001))
+        val effect = graph.full(ntsc, profile, forExport = true).sequences[0].editedMediaItems[0].effects.videoEffects.first()
+        assertThat(targetRate(effect)).isWithin(0.001f).of(29.97f)
     }
 }

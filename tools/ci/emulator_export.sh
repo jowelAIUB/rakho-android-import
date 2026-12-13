@@ -13,7 +13,9 @@ adb wait-for-device
 adb shell rm -rf "$remote"
 adb shell mkdir -p "$remote"
 adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$remote"/ > /dev/null
-if [ -f "$fixture"/vfr.mp4 ]; then adb push "$fixture"/vfr.mp4 "$remote"/ > /dev/null; fi
+for extra in vfr.mp4 fps60.mp4; do
+  if [ -f "$fixture/$extra" ]; then adb push "$fixture/$extra" "$remote"/ > /dev/null; fi
+done
 
 adb logcat -c || true
 if ! ./gradlew --console=plain :app:connectedDebugAndroidTest \
