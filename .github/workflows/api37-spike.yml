@@ -16,15 +16,18 @@ env:
 
 jobs:
   attempt:
-    name: API 37 ${{ matrix.target }} attempt ${{ matrix.attempt }}
+    name: API 37 ${{ matrix.target }} gpu ${{ matrix.gpu }} attempt ${{ matrix.attempt }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
-        # Run 7: which 37.0 system image works (google_atd is Google's image for automated tests).
-        target: [google_apis, google_atd, default]
-        attempt: [1, 2, 3]
+        # Run 7: google_apis installs failed (system_server broken pipe); google_atd and default
+        # ran the tests but the encoder was released mid-stream, with emulator ColorBuffer errors.
+        # Run 8: which emulator GPU mode lets the encoder surface work on google_atd.
+        target: [google_atd]
+        gpu: [swiftshader_indirect, guest, angle_indirect]
+        attempt: [1, 2]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/emulator-host
@@ -63,7 +66,7 @@ jobs:
           ram-size: 4096M
           disable-animations: true
           disk-size: 6000M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          emulator-options: -no-window -gpu ${{ matrix.gpu }} -noaudio -no-boot-anim -no-snapshot
           script: bash tools/ci/emulator_export.sh fixtures/e2e evidence
       - name: Verify every exported frame, join and click
         run: |
@@ -83,7 +86,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: api37-${{ matrix.target }}-attempt-${{ matrix.attempt }}
+          name: api37-${{ matrix.target }}-${{ matrix.gpu }}-attempt-${{ matrix.attempt }}
           path: |
             evidence/
             */build/reports/androidTests/
