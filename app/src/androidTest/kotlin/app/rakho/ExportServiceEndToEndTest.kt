@@ -34,7 +34,8 @@ class ExportServiceEndToEndTest {
         val dir = FixtureProject.dir(context, InstrumentationRegistry.getArguments())
         val (revision, timeline) = FixtureProject.import(graph, dir)
         val projectId = graph.projects.loadRevision(revision.toLong())!!.first.projectId
-        val profile = app.rakho.domain.render.OutputProfile(width = 720, height = 1280, videoBitrate = 4_000_000)
+        // The fixture canvas, as in the other export tests: this test is about the service, not sizes.
+        val profile = FixtureProject.profile(dir)
         val job = graph.exports.startOrGet(UUID.randomUUID().toString(), UUID.randomUUID().toString(), projectId,
             revision.toLong(), profile, timeline.durationFrames, rescueEnabled = false).job
         CrashReports.clear(context)

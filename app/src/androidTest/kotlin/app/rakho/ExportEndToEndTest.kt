@@ -46,12 +46,7 @@ class ExportEndToEndTest {
 
     private fun importFixture(dir: File): Pair<String, Timeline> = FixtureProject.import(graph, dir)
 
-    private fun profileFor(dir: File): OutputProfile {
-        val canvas = JSONObject(File(dir, "project.json").readText()).getJSONObject("canvas")
-        val w = canvas.getInt("width")
-        val h = canvas.getInt("height")
-        return OutputProfile(width = w, height = h, videoBitrate = (w.toLong() * h * 6).toInt().coerceAtLeast(1_000_000))
-    }
+    private fun profileFor(dir: File): OutputProfile = FixtureProject.profile(dir)
 
     /** Results go to app-private storage; the CI script reads them with `run-as`. */
     private fun pullable(name: String, uri: String) {

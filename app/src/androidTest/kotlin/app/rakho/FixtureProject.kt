@@ -12,6 +12,7 @@ import app.rakho.domain.edit.TimelineEditor
 import app.rakho.domain.model.SourceId
 import app.rakho.domain.model.SourceInfo
 import app.rakho.domain.model.Timeline
+import app.rakho.domain.render.OutputProfile
 import app.rakho.media.ProbeResult
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -59,6 +60,14 @@ object FixtureProject {
         val projectId = UUID.randomUUID().toString()
         val draft = graph.projects.create(projectId, "Dhaka Diaries e2e", timeline)
         draft.revision.id.toString() to timeline
+    }
+
+    /** The fixture's own canvas: the output size every emulator export test renders. */
+    fun profile(dir: File): OutputProfile {
+        val canvas = JSONObject(File(dir, "project.json").readText()).getJSONObject("canvas")
+        val w = canvas.getInt("width")
+        val h = canvas.getInt("height")
+        return OutputProfile(width = w, height = h, videoBitrate = (w.toLong() * h * 6).toInt().coerceAtLeast(1_000_000))
     }
 
     private fun shellStream(command: String): InputStream =
