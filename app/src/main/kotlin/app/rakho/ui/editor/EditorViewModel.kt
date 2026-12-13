@@ -61,6 +61,8 @@ data class EditorState(
     val rejection: String? = null,
     /** True when the preview cannot play. Editing and saving still work. */
     val previewUnavailable: Boolean = false,
+    /** Length in frames of the clip just trimmed, for the "Clip trimmed to …" message with Undo. */
+    val trimmedTo: Long? = null,
 )
 
 /**
@@ -171,7 +173,25 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
 
     fun split() = apply("split") { editor.split(it, _state.value.playhead) }
     fun delete() = selectedClip?.let { id -> apply("delete clip") { editor.removeClip(it, id) } }
-    fun trim(sourceStartUs: Long, frames: Long) = selectedClip?.let { id -> apply("trim") { editor.trim(it, id, sourceStartUs, frames) } }
+    /** The source behind a clip, for the trim view's own preview and filmstrip. */
+    fun sourceUri(id: SourceId): Uri? = uris[id]
+
+    /**
+     * Applies the trim view's selection to the selected clip, then keeps that clip selected with
+     * the playhead on its first frame and reports the new length so the editor can offer Undo.
+     */
+    fun applyTrim(selection: TrimSelection) {
+        val index = _state.value.selected
+        val clip = _state.value.timeline.clips.getOrNull(index) ?: return
+        val durationUs = _state.value.sources[clip.sourceId]?.durationUs ?: return
+        val (startUs, frames) = selection.toEdit(_state.value.timeline.rate, durationUs)
+        if (startUs == clip.sourceStartUs && frames == clip.frames) return
+        if (!apply("trim") { editor.trim(it, clip.id, startUs, frames) }) return
+        seek(_state.value.timeline.clipRange(index).start)
+        _state.update { it.copy(trimmedTo = frames) }
+    }
+
+    fun dismissTrimmed() = _state.update { it.copy(trimmedTo = null) }
     fun setVolume(volume: Float, muted: Boolean) = selectedClip?.let { id -> apply("volume") { editor.setVolume(it, id, volume, muted) } }
     fun setLook(look: Look?, all: Boolean) = selectedClip?.let { id -> apply("look") { editor.setLook(it, id, look, all) } }
     fun setCanvas(canvas: Canvas) = apply("canvas") { editor.setCanvas(it, canvas) }
@@ -205,20 +225,27 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
         }
     }
 
-    fun undo() = move(history.undo(), "undo")
+    fun undo() {
+        _state.update { it.copy(trimmedTo = null) }
+        move(history.undo(), "undo")
+    }
     fun redo() = move(history.redo(), "redo")
     fun dismissMessages() = _state.update { it.copy(effects = null, rejection = null) }
 
-    private fun apply(label: String, edit: (Timeline) -> EditResult) {
+    /** Applies an edit; returns whether it was accepted. */
+    private fun apply(label: String, edit: (Timeline) -> EditResult): Boolean =
         when (val r = edit(history.current)) {
-            is EditResult.Rejected -> _state.update { it.copy(rejection = r.reason.toString()) }
+            is EditResult.Rejected -> {
+                _state.update { it.copy(rejection = r.reason.toString()) }
+                false
+            }
             is EditResult.Applied -> {
                 val e = r.effects
                 val notable = e.trimmedCaptions.size + e.removedCaptions.size + e.shiftedCaptions.size > 0
                 move(history.commit(r.timeline), label, if (notable) e else null)
+                true
             }
         }
-    }
 
     private fun move(next: EditHistory, label: String, effects: EditEffects? = null) {
         if (next === history) return

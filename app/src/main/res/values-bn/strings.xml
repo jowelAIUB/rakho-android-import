@@ -45,7 +45,16 @@
     <string name="tool_canvas">ক্যানভাস</string>
     <string name="trim_start">শুরু</string>
     <string name="trim_end">শেষ</string>
-    <string name="trim_result">ক্লিপের দৈর্ঘ্য %s</string>
+    <string name="trim_title">ক্লিপ %d ছাঁটাই</string>
+    <string name="trim_length">দৈর্ঘ্য %s</string>
+    <string name="trim_play_range">বাছাই করা অংশ চালান</string>
+    <string name="trim_handle_start">ছাঁটাইয়ের শুরু</string>
+    <string name="trim_handle_end">ছাঁটাইয়ের শেষ</string>
+    <string name="trim_earlier_frame">১ ফ্রেম আগে</string>
+    <string name="trim_later_frame">১ ফ্রেম পরে</string>
+    <string name="trim_earlier_second">১ সেকেন্ড আগে</string>
+    <string name="trim_later_second">১ সেকেন্ড পরে</string>
+    <string name="trimmed_notice">ক্লিপ ছাঁটাই হয়ে %s হয়েছে</string>
     <string name="apply">প্রয়োগ</string>
     <string name="cancel">বাতিল</string>
     <string name="caption_add">প্লেহেডে ক্যাপশন যোগ করুন</string>

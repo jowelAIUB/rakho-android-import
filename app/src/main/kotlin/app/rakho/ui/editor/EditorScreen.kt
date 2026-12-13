@@ -38,14 +38,18 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -93,6 +97,10 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
     // The export notification is optional: the export runs whether or not this is granted.
     val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
+    val snackbar = remember { SnackbarHostState() }
+    TrimmedNotice(s.trimmedTo, t.rate, snackbar, onUndo = vm::undo, onDismiss = vm::dismissTrimmed)
+
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Rakho.Canvas)) {
         // Header: back, name, save state, undo/redo, export
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -163,12 +171,21 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
             ToolButton(stringResource(R.string.tool_delete)) { vm.delete() }
         }
     }
+    SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
+    if (tool == Tool.TRIM) {
+        DisposableEffect(Unit) {
+            vm.player.pause()
+            onDispose { }
+        }
+        TrimRoute(vm, s) { tool = null }
+    }
+    }
 
-    tool?.let { current ->
+    tool?.takeIf { it != Tool.TRIM }?.let { current ->
         ModalBottomSheet(onDismissRequest = { tool = null }, containerColor = Rakho.Surface) {
             Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (current) {
-                    Tool.TRIM -> TrimSheet(s, vm) { tool = null }
+                    Tool.TRIM -> Unit
                     Tool.AUDIO -> AudioSheet(s, vm)
                     Tool.CAPTIONS -> CaptionSheet(s, vm)
                     Tool.LOOKS -> LookSheet(s, vm) { tool = null }
@@ -220,36 +237,6 @@ private fun TimelineStrip(s: EditorState, onSelect: (Int) -> Unit) {
                 }
             }
         }
-    }
-}
-
-/** Screen 06: frame-accurate in and out points for the selected clip; sources are never modified. */
-@Composable
-private fun TrimSheet(s: EditorState, vm: EditorViewModel, done: () -> Unit) {
-    val clip = s.timeline.clips.getOrNull(s.selected) ?: return
-    val rate = s.timeline.rate
-    val sourceFrames = rate.wholeFramesIn(s.sources[clip.sourceId]?.durationUs ?: 0)
-    var startFrame by remember(clip.id) { mutableLongStateOf(rate.frameAt(clip.sourceStartUs)) }
-    var endFrame by remember(clip.id) { mutableLongStateOf(startFrame + clip.frames) }
-    Text(stringResource(R.string.tool_trim), style = MaterialTheme.typography.titleLarge)
-    Stepper(stringResource(R.string.trim_start), formatTimecode(startFrame, rate),
-        { startFrame = (startFrame - it).coerceAtLeast(0) }, { startFrame = (startFrame + it).coerceAtMost(endFrame - 1) })
-    Stepper(stringResource(R.string.trim_end), formatTimecode(endFrame, rate),
-        { endFrame = (endFrame - it).coerceAtLeast(startFrame + 1) }, { endFrame = (endFrame + it).coerceAtMost(sourceFrames) })
-    Text(stringResource(R.string.trim_result, formatTimecode(endFrame - startFrame, rate)), color = Rakho.Muted)
-    PrimaryButton(stringResource(R.string.apply), { vm.trim(rate.startUs(startFrame), endFrame - startFrame); done() },
-        enabled = endFrame > startFrame)
-}
-
-/** Label with one-frame and one-second steps, the accessible alternative to dragging a handle. */
-@Composable
-private fun Stepper(label: String, value: String, minus: (Long) -> Unit, plus: (Long) -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("$label  $value", modifier = Modifier.weight(1f))
-        TextButton({ minus(30) }) { Text("−1s") }
-        TextButton({ minus(1) }) { Text("−1f") }
-        TextButton({ plus(1) }) { Text("+1f") }
-        TextButton({ plus(30) }) { Text("+1s") }
     }
 }
 
@@ -362,4 +349,25 @@ private fun ExportSheet(s: EditorState, rescueDefault: Boolean, start: (Quality,
     Text(stringResource(R.string.export_estimate, formatBytes(estimate.outputBytes), formatBytes(estimate.peakBytes)), color = Rakho.Muted)
     Text(stringResource(R.string.export_cost), color = Rakho.Action)
     PrimaryButton(stringResource(R.string.export_start), { start(quality, rescue) })
+}
+
+/**
+ * "Clip trimmed to 0:05.00 · Undo" after the trim view's Done. Undo restores the clip exactly as
+ * it was; the message goes away by itself otherwise.
+ */
+@Composable
+internal fun TrimmedNotice(
+    frames: Long?,
+    rate: app.rakho.domain.time.FrameRate,
+    host: SnackbarHostState,
+    onUndo: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val message = frames?.let { stringResource(R.string.trimmed_notice, formatTimecode(it, rate)) }
+    val undo = stringResource(R.string.undo)
+    LaunchedEffect(frames) {
+        if (message == null) return@LaunchedEffect
+        val result = host.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Long)
+        if (result == SnackbarResult.ActionPerformed) onUndo() else onDismiss()
+    }
 }

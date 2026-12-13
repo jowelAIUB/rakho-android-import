@@ -56,7 +56,16 @@
     <string name="tool_canvas">Canvas</string>
     <string name="trim_start">Start</string>
     <string name="trim_end">End</string>
-    <string name="trim_result">Clip length %s</string>
+    <string name="trim_title">Trim clip %d</string>
+    <string name="trim_length">Length %s</string>
+    <string name="trim_play_range">Play selection</string>
+    <string name="trim_handle_start">Trim start</string>
+    <string name="trim_handle_end">Trim end</string>
+    <string name="trim_earlier_frame">1 frame earlier</string>
+    <string name="trim_later_frame">1 frame later</string>
+    <string name="trim_earlier_second">1 second earlier</string>
+    <string name="trim_later_second">1 second later</string>
+    <string name="trimmed_notice">Clip trimmed to %s</string>
     <string name="apply">Apply</string>
     <string name="cancel">Cancel</string>
     <string name="caption_add">Add caption at playhead</string>

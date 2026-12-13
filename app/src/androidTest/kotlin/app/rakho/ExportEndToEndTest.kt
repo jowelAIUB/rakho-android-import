@@ -5,22 +5,15 @@ import android.net.Uri
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import app.rakho.data.GrantState
 import app.rakho.debug.FaultInjection
-import app.rakho.domain.edit.EditResult
-import app.rakho.domain.edit.IdGenerator
-import app.rakho.domain.edit.TimelineEditor
 import app.rakho.domain.export.FailureKind
 import app.rakho.domain.export.JobState
-import app.rakho.domain.model.SourceId
 import app.rakho.domain.model.Timeline
 import app.rakho.domain.render.OutputProfile
 import app.rakho.export.RunOutcome
-import app.rakho.media.ProbeResult
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -42,10 +35,6 @@ class ExportEndToEndTest {
     private val graph = context.graph
     private val args = InstrumentationRegistry.getArguments()
 
-    /**
-     * Copies the pushed fixture into app storage through the instrumentation's shell identity:
-     * apps may not read /data/local/tmp directly under SELinux, but the shell can.
-     */
     @org.junit.Before
     @org.junit.After
     fun disarm() {
@@ -53,43 +42,9 @@ class ExportEndToEndTest {
         FaultInjection.armedFrame = null
     }
 
-    private fun fixtureDir(): File {
-        val remote = args.getString("fixtureDir") ?: "/data/local/tmp/rakho-fixture"
-        val local = File(context.filesDir, "fixture-src").apply { deleteRecursively(); mkdirs() }
-        val listing = shell("ls $remote").lines().map { it.trim() }.filter { it.isNotEmpty() }
-        assumeTrue("fixture not pushed to $remote", "project.json" in listing)
-        for (name in listing) File(local, name).outputStream().use { out -> shellStream("cat $remote/$name").use { it.copyTo(out) } }
-        return local
-    }
+    private fun fixtureDir(): File = FixtureProject.dir(context, args)
 
-    private fun shellStream(command: String): java.io.InputStream =
-        android.os.ParcelFileDescriptor.AutoCloseInputStream(InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command))
-
-    private fun shell(command: String): String = shellStream(command).bufferedReader().readText()
-
-    private fun importFixture(dir: File): Pair<String, Timeline> = runBlocking {
-        val project = JSONObject(File(dir, "project.json").readText())
-        val local = File(context.filesDir, "fixture").apply { mkdirs() }
-        val ids = mutableListOf<SourceId>()
-        val clips = project.getJSONArray("clips")
-        val infos = mutableMapOf<SourceId, app.rakho.domain.model.SourceInfo>()
-        for (i in 0 until clips.length()) {
-            val name = clips.getJSONObject(i).getString("file")
-            val copy = File(local, name).also { File(dir, name).copyTo(it, overwrite = true) }
-            val id = SourceId("fixture-$i")
-            val probe = graph.prober.probe(id, Uri.fromFile(copy)) as ProbeResult.Readable
-            val info = probe.info.copy(contentDigest = graph.prober.digest(Uri.fromFile(copy)))
-            graph.sources.save(info, Uri.fromFile(copy).toString(), name, "video/mp4", GrantState.PERSISTED)
-            infos[id] = info
-            ids += id
-        }
-        var n = 0
-        val editor = TimelineEditor({ infos[it] }, IdGenerator { "e2e-${++n}" })
-        val timeline = (editor.addClips(Timeline(), 0, ids) as EditResult.Applied).timeline
-        val projectId = UUID.randomUUID().toString()
-        val draft = graph.projects.create(projectId, "Dhaka Diaries e2e", timeline)
-        draft.revision.id.toString() to timeline
-    }
+    private fun importFixture(dir: File): Pair<String, Timeline> = FixtureProject.import(graph, dir)
 
     private fun profileFor(dir: File): OutputProfile {
         val canvas = JSONObject(File(dir, "project.json").readText()).getJSONObject("canvas")
