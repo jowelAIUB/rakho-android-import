@@ -26,7 +26,8 @@ jobs:
         # ran the tests but the encoder was released mid-stream, with emulator ColorBuffer errors.
         # Run 8: which emulator GPU mode lets the encoder surface work on google_atd.
         # Run 8: all three GPU modes fail identically (7/9 tests, ENCODE_ERROR). Run 9: baselines
-        # without Rakho code (Media3 with no effects; raw MediaCodec) on google_atd.
+        # without Rakho code (Media3 with no effects; raw MediaCodec) on google_atd. Both passed.
+        # Run 11: bisect Rakho's section render one ingredient at a time.
         target: [google_atd]
         gpu: [swiftshader_indirect]
         attempt: [1, 2]
