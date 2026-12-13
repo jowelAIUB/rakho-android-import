@@ -31,9 +31,20 @@ CodeQL, the lint SARIF upload and dependency review need a public repository, or
 
 ## Branch protection
 
-In **Settings → Branches → Add rule** for `main`, require a pull request and these status checks:
+`main` must only change through pull requests whose checks all passed. A repository admin applies this once, and again after any CI matrix change (for example a new emulator API level):
 
-`Gradle wrapper is genuine`, `Workflow lint (actionlint + shellcheck)`, `Design handoff checks`, `Fixture, verifier and host rescue protocol`, `Unit tests and coverage gate`, `Robolectric integration tests`, `Lint and builds`, `Instrumented tests (API 29)`, `Instrumented tests (API 36)`, `End-to-end export on emulator (API 29)`, `End-to-end export on emulator (API 36)`, `Dependency review`.
+1. **Settings → Advanced Security → Dependency graph**: turn it on. Without it, `Dependency review` fails with `Forbidden`.
+2. Preview the rule, then apply it:
+
+   ```bash
+   tools/ci/protect_main.sh --with-dependency-review --dry-run
+   ```
+
+   ```bash
+   tools/ci/protect_main.sh --with-dependency-review
+   ```
+
+The script requires every job of the newest green **CI** and **CodeQL** runs on `main` (the names always match the workflows, matrix included), plus `Dependency review`. It also requires an up-to-date branch, linear history (squash or rebase merges) and resolved conversations. It blocks force pushes and deletion, and applies to admins too. Reviews are not required while there is one maintainer. Preview APK builds are not required checks: they run only after a push.
 
 ## Preview APK for testers
 
