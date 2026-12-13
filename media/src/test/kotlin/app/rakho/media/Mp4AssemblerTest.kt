@@ -207,4 +207,64 @@ class Mp4AssemblerTest {
         assertThat(e.reason).isEqualTo(AssemblyException.Reason.FRAME_MISMATCH)
         assertThat(e.message).contains("no picture for 20 frames")
     }
+
+    /**
+     * A fixture section re-encoded as landscape pixels with a 90-degree display tag, as Transformer
+     * writes it for encoders that state their limits for landscape only (issue #47).
+     */
+    private fun rotatedSection(i: Int): java.io.File {
+        val land = tmp.root.resolve("land-$i.mp4")
+        val out = tmp.root.resolve("rotated-$i.mp4")
+        for (args in listOf(
+            listOf("-i", Fixture.section(i).path, "-vf", "transpose=1", "-c:v", "libx264", "-preset", "veryfast", "-crf", "16",
+                "-bf", "0", "-g", "120", "-pix_fmt", "yuv420p", "-an", land.path),
+            listOf("-display_rotation", "90", "-i", land.path, "-c", "copy", out.path),
+        )) {
+            val p = ProcessBuilder(listOf("ffmpeg", "-v", "error", "-y") + args).redirectErrorStream(true).start()
+            val log = p.inputStream.bufferedReader().readText()
+            check(p.waitFor() == 0) { log }
+        }
+        return out
+    }
+
+    @Test
+    fun `a rotated section verifies at the portrait size it displays, with its own configuration`() {
+        val portrait = OutputProfile(width = 270, height = 480, videoBitrate = 1_000_000)
+        val verifier = SectionVerifier(context)
+        val rotated = verifier.check(rotatedSection(0), 120, portrait)
+        assertThat(rotated).isInstanceOf(SectionCheck.Valid::class.java)
+        // As landscape it is the wrong size.
+        // As landscape it is the wrong size. (ffmpeg's display rotation 90 is counter-clockwise;
+        // Android reports the same tag as 270 clockwise.)
+        assertThat(verifier.check(rotatedSection(0), 120, portrait.copy(width = 480, height = 270)))
+            .isEqualTo(SectionCheck.Invalid("size 480x270 rotated 270"))
+        // Never joined with upright sections: the orientation is part of the configuration digest.
+        val upright = verifier.check(Fixture.section(0), 120, portrait) as SectionCheck.Valid
+        assertThat((rotated as SectionCheck.Valid).codecConfigDigest).isNotEqualTo(upright.codecConfigDigest)
+    }
+
+    @Test
+    fun `rotated sections assemble into an export that displays upright and passes the verifier`() {
+        val parts = (0..9).map { SectionFile(rotatedSection(it), it * 120L, 120) }
+        val out = tmp.newFile("rotated-export.mp4")
+        val report = Mp4Assembler(context).assemble(parts, java.io.File(Fixture.rescue, "mix.m4a"), rate, 1200, out)
+        assertThat(report.videoSamples).isEqualTo(1200)
+        // The joined file keeps exactly the sections' own orientation tag.
+        val sectionRotation = TrackReader.open(context, parts[0].file, "video/").use { it.format.rotationDegrees }
+        assertThat(sectionRotation).isAnyOf(90, 270)
+        assertThat(TrackReader.open(context, out, "video/").use { it.format.rotationDegrees }).isEqualTo(sectionRotation)
+        val (code, output) = Fixture.verify(out)
+        assertThat(output).contains("PASS")
+        assertThat(output).contains("\"size\": \"270x480\"")
+        assertThat(code).isEqualTo(0)
+    }
+
+    @Test
+    fun `upright and rotated sections are never joined`() {
+        val parts = (0..9).map { SectionFile(if (it == 5) rotatedSection(it) else Fixture.section(it), it * 120L, 120) }
+        val e = assertThrows(AssemblyException::class.java) {
+            Mp4Assembler(context).assemble(parts, java.io.File(Fixture.rescue, "mix.m4a"), rate, 1200, tmp.newFile())
+        }
+        assertThat(e.reason).isEqualTo(AssemblyException.Reason.CODEC_CONFIG_MISMATCH)
+    }
 }

@@ -43,16 +43,22 @@ class MediaRenderer(private val context: Context, private val priming: AacPrimin
      * profile on one section would make the sections impossible to join, so the render fails
      * instead and the job offers a standard export.
      */
-    suspend fun renderSection(composition: Composition, profile: OutputProfile, sectionSeconds: Float, out: File, onProgress: (Int) -> Unit = {}): RenderResult =
-        run(composition, out, encoderFactory(profile, keyFrameSeconds = sectionSeconds, allowFallback = false), onProgress)
+    suspend fun renderSection(
+        composition: Composition, profile: OutputProfile, sectionSeconds: Float, out: File,
+        encodeRotated: Boolean = false, onProgress: (Int) -> Unit = {},
+    ): RenderResult =
+        run(composition, out, encoderFactory(profile, keyFrameSeconds = sectionSeconds, allowFallback = false), encodeRotated, onProgress)
 
     /** Encodes the continuous audio mix only. */
     suspend fun renderAudio(composition: Composition, profile: OutputProfile, out: File, onProgress: (Int) -> Unit = {}): RenderResult =
-        run(composition, out, encoderFactory(profile, keyFrameSeconds = 1f, allowFallback = false), onProgress)
+        run(composition, out, encoderFactory(profile, keyFrameSeconds = 1f, allowFallback = false), encodeRotated = false, onProgress)
 
     /** Encodes the whole timeline in one pass, allowing a reported fallback when the device needs it. */
-    suspend fun renderFull(composition: Composition, profile: OutputProfile, out: File, onProgress: (Int) -> Unit = {}): RenderResult =
-        run(composition, out, encoderFactory(profile, keyFrameSeconds = 1f, allowFallback = true), onProgress)
+    suspend fun renderFull(
+        composition: Composition, profile: OutputProfile, out: File,
+        encodeRotated: Boolean = false, onProgress: (Int) -> Unit = {},
+    ): RenderResult =
+        run(composition, out, encoderFactory(profile, keyFrameSeconds = 1f, allowFallback = true), encodeRotated, onProgress)
 
     private fun encoderFactory(profile: OutputProfile, keyFrameSeconds: Float, allowFallback: Boolean): Codec.EncoderFactory {
         val base = DefaultEncoderFactory.Builder(context)
@@ -68,7 +74,11 @@ class MediaRenderer(private val context: Context, private val priming: AacPrimin
         return priming?.let { PrimingCorrectedEncoderFactory(base, it) } ?: base
     }
 
-    private suspend fun run(composition: Composition, out: File, factory: Codec.EncoderFactory, onProgress: (Int) -> Unit): RenderResult =
+    /**
+     * @param encodeRotated the device's encoder takes this portrait size only as landscape
+     *   (issue #47): let Transformer encode landscape pixels with a quarter-turn rotation tag.
+     */
+    private suspend fun run(composition: Composition, out: File, factory: Codec.EncoderFactory, encodeRotated: Boolean, onProgress: (Int) -> Unit): RenderResult =
         withContext(Dispatchers.Main.immediate) {
             coroutineScope {
                 var fallback = false
@@ -76,10 +86,10 @@ class MediaRenderer(private val context: Context, private val priming: AacPrimin
                     .setVideoMimeType(MimeTypes.VIDEO_H264)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
                     .setEncoderFactory(factory)
-                    // Encode portrait frames as portrait. By default Transformer encodes them
-                    // landscape with a rotation flag, which CI's emulator run showed and which
-                    // the exports must not do: Rakho publishes upright pixels.
-                    .setPortraitEncodingEnabled(true)
+                    // Upright pixels wherever the encoder takes the portrait size. Where it states
+                    // its limits for landscape only (e.g. 1920x1088 on Android 10's software
+                    // encoder), landscape pixels plus a rotation tag, as phone cameras store video.
+                    .setPortraitEncodingEnabled(!encodeRotated)
                     .build()
                 val poll = launch {
                     val holder = ProgressHolder()

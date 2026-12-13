@@ -213,7 +213,8 @@ class ExportCoordinator(
             val part = store.partFile(jobId, section.index)
             try {
                 renderer.renderSection(graph.section(timeline, section, profile, listOf(watchEffect(watch))), profile,
-                    section.range.length.toFloat() * timeline.rate.denominator / timeline.rate.numerator, part)
+                    section.range.length.toFloat() * timeline.rate.denominator / timeline.rate.numerator, part,
+                    encodeRotated = codecs.encodeRotated)
             } catch (e: RenderException) {
                 part.delete()
                 return fail(jobId, attempt, JobFailure(kindOf(e), frame = watch.lastFrame?.plus(1) ?: section.range.start, code = e.code.toString()),
@@ -254,7 +255,8 @@ class ExportCoordinator(
             is AssemblyCheck.FullRenderRequired -> {
                 val watch = BuildHooks.frameWatch(timeline.rate, 0)
                 try {
-                    renderer.renderFull(graph.full(timeline, profile, listOf(watchEffect(watch)), forExport = true), profile, output)
+                    renderer.renderFull(graph.full(timeline, profile, listOf(watchEffect(watch)), forExport = true), profile, output,
+                        encodeRotated = codecs.encodeRotated)
                 } catch (e: RenderException) {
                     return fail(jobId, attempt, JobFailure(kindOf(e), frame = watch.lastFrame, code = e.code.toString()))
                 }

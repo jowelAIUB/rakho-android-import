@@ -31,7 +31,13 @@ class SectionVerifier(private val context: Context) {
         reader.use { r ->
             val f = r.format
             if (f.sampleMimeType != profile.videoMime) return SectionCheck.Invalid("codec ${f.sampleMimeType}")
-            if (f.width != profile.width || f.height != profile.height) return SectionCheck.Invalid("size ${f.width}x${f.height}")
+            // Upright pixels, or landscape pixels with a quarter-turn tag that display at the
+            // profile's size (encoders that state limits for landscape only, issue #47).
+            val rotation = f.rotationDegrees
+            val (shownW, shownH) = if (rotation % 180 != 0) f.height to f.width else f.width to f.height
+            if (rotation !in QUARTER_TURNS || shownW != profile.width || shownH != profile.height) {
+                return SectionCheck.Invalid("size ${f.width}x${f.height} rotated $rotation")
+            }
             if (f.initializationData.isEmpty()) return SectionCheck.Invalid("no codec configuration")
             // Pictures are placed on the frame grid the way the assembler will write them: camera
             // footage at a variable frame rate may hold one picture over two frames (issue #52).
@@ -39,12 +45,19 @@ class SectionVerifier(private val context: Context) {
                 is SectionTiming.Placement.Bad -> return SectionCheck.Invalid(placement.reason)
                 is SectionTiming.Placement.Ok -> Unit
             }
-            val config = MessageDigest.getInstance("SHA-256").apply { f.initializationData.forEach { update(it) } }.digest()
+            // Orientation is part of the configuration: sections encoded upright and rotated must
+            // never be joined into one file.
+            val config = MessageDigest.getInstance("SHA-256").apply {
+                f.initializationData.forEach { update(it) }
+                update("rotation=$rotation".toByteArray())
+            }.digest()
             return SectionCheck.Valid(sha256(file), file.length(), config.joinToString("") { "%02x".format(it) })
         }
     }
 
     companion object {
+        private val QUARTER_TURNS = setOf(0, 90, 270)
+
         fun sha256(file: File): String {
             val md = MessageDigest.getInstance("SHA-256")
             file.inputStream().buffered(1 shl 16).use { input ->

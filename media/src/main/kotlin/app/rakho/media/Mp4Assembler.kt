@@ -8,6 +8,7 @@ import androidx.media3.common.C
 import androidx.media3.common.Format
 import androidx.media3.common.util.MediaFormatUtil
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.container.Mp4OrientationData
 import androidx.media3.inspector.MediaExtractorCompat
 import androidx.media3.muxer.BufferInfo
 import androidx.media3.muxer.Mp4Muxer
@@ -85,6 +86,8 @@ class Mp4Assembler(private val context: Context) {
                 .setSampleBatchingEnabled(false)
                 .build()
             try {
+                // Sections encoded rotated (issue #47) carry a quarter-turn tag; the joined file must too.
+                if (videoFormat.rotationDegrees != 0) muxer.addMetadataEntry(Mp4OrientationData(videoFormat.rotationDegrees))
                 val videoTrack = muxer.addTrack(videoFormat)
                 val audioTrack = muxer.addTrack(audioReader.format.buildUpon().setEncoderDelay(0).setEncoderPadding(0).build())
                 for (section in sections) {
@@ -139,7 +142,7 @@ class Mp4Assembler(private val context: Context) {
     }
 
     private fun sameConfig(a: Format, b: Format): Boolean =
-        a.sampleMimeType == b.sampleMimeType && a.width == b.width && a.height == b.height &&
+        a.sampleMimeType == b.sampleMimeType && a.width == b.width && a.height == b.height && a.rotationDegrees == b.rotationDegrees &&
             a.initializationData.size == b.initializationData.size &&
             a.initializationData.indices.all { a.initializationData[it].contentEquals(b.initializationData[it]) }
 

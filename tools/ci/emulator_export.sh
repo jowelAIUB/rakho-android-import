@@ -31,7 +31,7 @@ fi
 
 # The test leaves its results in app-private storage; run-as reads them from the debug build.
 # Gradle is told to leave the app installed; otherwise its private files are gone by now.
-names="standard-1.mp4 standard-2.mp4 standard-3.mp4 rescued.mp4"
+names="standard-1.mp4 standard-2.mp4 standard-3.mp4 rescued.mp4 portrait-720p.mp4 portrait-1080p.mp4"
 for name in $names rescue.json; do
   adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
 done

@@ -145,6 +145,30 @@ class VerifierTest(unittest.TestCase):
         self.assertTrue(any("expected 1199" in f or "frames, expected 1200" in f for f in report.failures),
                         report.failures)
 
+    def rotated(self, name: str, transpose: int, display_rotation: int) -> Path:
+        """Landscape pixels plus a display-matrix rotation, as Transformer and phone cameras write them."""
+        land = self.tmp / f"{name}-land.mp4"
+        out = self.tmp / f"{name}.mp4"
+        ffmpeg("-i", str(self.ref), "-vf", f"transpose={transpose}", *X264, "-c:a", "copy", str(land))
+        ffmpeg("-display_rotation", str(display_rotation), "-i", str(land), "-c", "copy", str(out))
+        return out
+
+    def test_accepts_a_quarter_turn_that_displays_upright(self):
+        # Issue #47: encoders that state limits for landscape only get landscape pixels plus a tag.
+        report = check(self.rotated("quarter", transpose=1, display_rotation=90))
+        self.assertTrue(report.passed, report.failures)
+        self.assertEqual(report.metrics["size"], "270x480")
+        self.assertEqual(report.metrics["rotation"], 90)
+
+    def test_rejects_a_quarter_turn_that_displays_upside_down(self):
+        report = check(self.rotated("wrongway", transpose=2, display_rotation=90))
+        self.assertFalse(report.passed)
+
+    def test_rejects_a_half_turn(self):
+        out = self.tmp / "half.mp4"
+        ffmpeg("-display_rotation", "180", "-i", str(self.ref), "-c", "copy", str(out))
+        self.assertFailsWith(check(out), "only upright pixels or a quarter turn")
+
     def test_profile_mismatch_is_reported(self):
         report = check(self.ref, profile="1080p-avc")
         self.assertFailsWith(report, "size 270x480, expected 1080x1920")

@@ -148,8 +148,13 @@ def verify(path: Path, start: int, count: int, timeline_frames: int, check_audio
     audio_stream = next((s for s in info["streams"] if s["codec_type"] == "audio"), None)
     if video is None:
         raise Unreadable("no video track")
-    width, height = int(video["width"]), int(video["height"])
+    coded_w, coded_h = int(video["width"]), int(video["height"])
     rotation = next((int(sd.get("rotation", 0)) for sd in video.get("side_data_list", [])), 0)
+    # Encoders that state their limits for landscape only get landscape pixels plus a quarter-turn
+    # tag, as phone cameras store portrait video (issue #47). ffmpeg rotates frames upright when
+    # decoding, so everything below works on the displayed size.
+    quarter_turn = rotation % 180 != 0
+    width, height = (coded_h, coded_w) if quarter_turn else (coded_w, coded_h)
     report.metrics.update(codec=video["codec_name"], size=f"{width}x{height}", rotation=rotation,
                           frame_rate=video.get("r_frame_rate"))
 
@@ -169,8 +174,8 @@ def verify(path: Path, start: int, count: int, timeline_frames: int, check_audio
                     report.fail(f"audio codec {audio_stream['codec_name']}, expected {want['audio']}")
                 if int(audio_stream["sample_rate"]) != want["sample_rate"]:
                     report.fail(f"sample rate {audio_stream['sample_rate']}, expected {want['sample_rate']}")
-    if rotation:
-        report.fail(f"rotation metadata {rotation}; exports must be upright pixels")
+    if rotation % 360 != 0 and not (quarter_turn and rotation % 90 == 0):
+        report.fail(f"rotation metadata {rotation}; only upright pixels or a quarter turn are allowed")
 
     # Frame sequence
     band = marker_band(path, width, height)
