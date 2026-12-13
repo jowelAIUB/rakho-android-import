@@ -13,7 +13,7 @@ Everything below runs on GitHub Actions. Every action is pinned to a full commit
 | Instrumented | `Instrumented tests (API 29 / 36)` | Connected tests on the oldest and newest supported Android releases | All pass |
 | End to end | `End-to-end export on emulator (API 29 / 36)` | A standard export and a rescued export of the Dhaka Diaries fixture with the production coordinator and the emulator's real codecs. A failure is injected at frame 1,020, eight sections are reused and the result is published once. Every exported frame, join and click is decoded and checked by `verify.py` | Both exports pass the verifier |
 | Workflow lint | `Workflow lint` | actionlint and shellcheck over every workflow | Clean |
-| Supply chain | `Dependency review`, CodeQL | Vulnerable dependencies in pull requests; static analysis of Kotlin, Python and workflows | No moderate or higher advisories |
+| Supply chain | `Dependency review`, CodeQL | Vulnerable dependencies in pull requests; static analysis of Python and workflows (Kotlin is waiting for CodeQL to support Kotlin 2.5, issue #43) | No moderate or higher advisories |
 
 The nightly workflow repeats the host proof at full 1080 × 1920 with both AVC and 4K HEVC fixtures, and runs the emulator export at 720p. Results are attached as artifacts.
 
@@ -27,7 +27,7 @@ CI retries a Gradle command only when its log shows a repository error, such as 
 
 ## Code scanning
 
-CodeQL, the lint SARIF upload and dependency review need a public repository, or GitHub Code Security on a private one. Once either applies, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then they are skipped. Lint still fails the build on any error.
+CodeQL, the lint SARIF upload and dependency review need a public repository, or GitHub Code Security on a private one. Dependency review also needs **Settings → Advanced Security → Dependency graph** turned on, or it fails with `Forbidden`. For a private repository with Code Security, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then they are skipped. Lint still fails the build on any error.
 
 ## Branch protection
 
@@ -37,16 +37,15 @@ In **Settings → Branches → Add rule** for `main`, require a pull request and
 
 ## Preview APK for testers
 
-Every push to `main` or a `claude/**` branch runs **Preview APK**, which:
+Every push to `main` or a `claude/**` branch runs **Preview APK**. Branch builds stop after step 3, so the release only ever holds merged code. The workflow:
 
 1. Builds the `preview` variant: release code with R8 shrinking, application ID `app.rakho.preview`, installable beside a future Play build.
 2. Scans it for test hooks.
 3. Attaches it to the workflow run as an artifact.
-4. Publishes it to the rolling **preview** prerelease. The newest build is always at:
+4. On `main` only, publishes it to the rolling **preview** prerelease. The newest build of merged code is always at:
 
    `https://github.com/<owner>/<repo>/releases/download/preview/rakho-preview.apk`
 
-While the repository is private, the link works only for signed-in collaborators.
 
 **Stable signing (recommended).** Without these repository secrets, previews are signed with the runner's debug key, so each new preview must be installed after uninstalling the last. Create a separate preview key (never the Play upload key):
 

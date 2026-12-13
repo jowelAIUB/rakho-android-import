@@ -24,9 +24,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # java-kotlin is off: CodeQL refuses Kotlin newer than it supports ("Kotlin version 2.5.0
+        # is too recent", issue #43). Re-add it with build-mode manual once CodeQL supports 2.5.
+        # Android lint's security checks run on every pull request meanwhile.
         include:
-          - language: java-kotlin
-            build-mode: manual
           - language: python
             build-mode: none
           - language: actions
