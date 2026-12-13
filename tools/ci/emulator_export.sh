@@ -11,14 +11,7 @@ remote=/data/local/tmp/rakho-fixture
 classes=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest
 
 mkdir -p "$out"
-adb wait-for-device
-# The boot flag can be set before system services answer: on Android 17 the APK install then
-# failed with "Can't find service: package" (issue #56). Wait until the package manager answers.
-for _ in $(seq 1 120); do
-  if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ] && adb shell pm path android > /dev/null 2>&1; then break; fi
-  sleep 2
-done
-adb shell pm path android > /dev/null || { echo "::error::package manager not ready after 240 s"; exit 1; }
+tools/ci/wait_for_device.sh
 adb shell rm -rf "$remote"
 adb shell mkdir -p "$remote"
 adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$remote"/ > /dev/null
