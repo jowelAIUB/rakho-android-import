@@ -257,7 +257,11 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
                 val started = graph.exports.startOrGet(UUID.randomUUID().toString(), UUID.randomUUID().toString(), projectId,
                     revisionId, OutputProfile.of(quality, t.canvas.aspect), t.durationFrames, rescue)
                 player.pause()
-                graph.launcher.start(started.job.id)
+                try {
+                    graph.launcher.start(started.job.id)
+                } catch (e: RuntimeException) {
+                    app.rakho.diagnostics.CrashReports.record(graph.appContext, e, "start export")
+                }
                 onJob(started.job.id)
             }
         }

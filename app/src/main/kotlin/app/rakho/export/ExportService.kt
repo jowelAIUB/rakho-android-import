@@ -15,6 +15,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import app.rakho.MainActivity
 import app.rakho.R
+import app.rakho.diagnostics.CrashReports
 import app.rakho.domain.export.JobState
 import app.rakho.domain.export.PauseReason
 import app.rakho.graph
@@ -34,7 +35,14 @@ class ExportService : LifecycleService() {
         super.onStartCommand(intent, flags, startId)
         val jobId = intent?.getStringExtra(EXTRA_JOB) ?: return stop()
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return stop()
-        startInForeground(jobId)
+        try {
+            startInForeground(jobId)
+        } catch (e: RuntimeException) {
+            // The system refused the foreground service: keep exporting while the app is open.
+            CrashReports.record(this, e, "export service")
+            graph.launcher.runInApp(jobId)
+            return stop()
+        }
         val run = graph.launcher.runInApp(jobId)
         lifecycleScope.launch {
             graph.exports.observe(jobId).filterNotNull().collectLatest { job ->

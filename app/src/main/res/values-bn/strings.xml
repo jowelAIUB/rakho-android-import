@@ -151,4 +151,9 @@
         <item quantity="one">শেষ %dটি সংস্করণ</item>
         <item quantity="other">শেষ %dটি সংস্করণ</item>
     </plurals>
+    <string name="crash_title">গতবার রাখো হঠাৎ বন্ধ হয়ে গিয়েছিল</string>
+    <string name="crash_body">এখানে প্রযুক্তিগত রিপোর্ট আছে। এতে কোনো ভিডিও, ফাইলের নাম বা পাথ নেই। চাইলে পড়ে আমাদের সাথে শেয়ার করতে পারেন।</string>
+    <string name="crash_view">রিপোর্ট দেখুন</string>
+    <string name="crash_dismiss">বাদ দিন</string>
+    <string name="crash_share">রিপোর্ট শেয়ার</string>
 </resources>

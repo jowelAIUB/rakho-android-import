@@ -7,6 +7,7 @@ import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import app.rakho.AppGraph
+import app.rakho.diagnostics.CrashReports
 import app.rakho.domain.export.PauseReason
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -35,10 +36,15 @@ class ExportLauncher(private val context: Context, private val graph: AppGraph) 
 
     fun start(jobId: String) {
         if (usesForegroundService) {
-            ContextCompat.startForegroundService(context, ExportService.intent(context, jobId))
-        } else {
-            runInApp(jobId)
+            try {
+                ContextCompat.startForegroundService(context, ExportService.intent(context, jobId))
+                return
+            } catch (e: RuntimeException) {
+                // e.g. ForegroundServiceStartNotAllowedException: export in the app instead.
+                CrashReports.record(context, e, "start export service")
+            }
         }
+        runInApp(jobId)
     }
 
     /** Runs the job in the app process. Used directly below Android 15 and by the service. */

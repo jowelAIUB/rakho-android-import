@@ -175,4 +175,9 @@
         <item quantity="one">Last %d version</item>
         <item quantity="other">Last %d versions</item>
     </plurals>
+    <string name="crash_title">Rakho closed unexpectedly last time</string>
+    <string name="crash_body">Here is the technical report. It has no videos, file names or paths. You can read it and share it with us if you like.</string>
+    <string name="crash_view">View report</string>
+    <string name="crash_dismiss">Dismiss</string>
+    <string name="crash_share">Share report</string>
 </resources>

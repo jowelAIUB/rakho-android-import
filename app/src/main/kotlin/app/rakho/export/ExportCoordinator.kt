@@ -35,6 +35,7 @@ import app.rakho.domain.render.PlanResult
 import app.rakho.domain.render.RenderPlan
 import app.rakho.domain.render.RenderPlanner
 import app.rakho.domain.render.SectionReuse
+import app.rakho.diagnostics.CrashReports
 import app.rakho.hooks.BuildHooks
 import app.rakho.media.Capabilities
 import app.rakho.media.FrameWatch
@@ -111,6 +112,14 @@ class ExportCoordinator(
                 }
                 try {
                     execute(jobId, attempt)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // An unexpected error stops this export; it must never take the app down.
+                    CrashReports.record(context, e, "export")
+                    val top = e.stackTrace.firstOrNull { it.className.startsWith("app.rakho") }
+                    fail(jobId, attempt, JobFailure(FailureKind.UNKNOWN,
+                        code = "${e.javaClass.simpleName} at ${top?.className?.substringAfterLast('.')}.${top?.methodName}".take(120)))
                 } finally {
                     heartbeat.cancel()
                 }

@@ -14,6 +14,8 @@ import app.rakho.media.MediaRenderer
 import app.rakho.media.SectionStore
 import app.rakho.media.SectionVerifier
 import app.rakho.media.SourceProber
+import app.rakho.diagnostics.CrashReports
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -23,7 +25,10 @@ import java.io.File
 class AppGraph(context: Context, val database: RakhoDatabase = RakhoDatabase.open(context)) {
     val appContext: Context = context.applicationContext
     private val app = appContext
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /** Background work; an unexpected error is recorded for the crash report instead of closing the app. */
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
+        CrashReports.record(context.applicationContext, e, "background")
+    })
     val projects = ProjectRepository(database)
     val sources = SourceRepository(database)
     val exports = ExportRepository(database)
