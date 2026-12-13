@@ -20,7 +20,7 @@ done
 adb logcat -c || true
 if ! ./gradlew --console=plain :app:connectedDebugAndroidTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
-  -Pandroid.testInstrumentationRunnerArguments.class=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest \
   -Pandroid.testInstrumentationRunnerArguments.fixtureDir="$remote"; then
   python3 tools/ci/print_test_failures.py 'app/build/outputs/androidTest-results/**/*.xml'
   echo "::group::logcat (errors and the app)"
