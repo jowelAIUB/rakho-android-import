@@ -8,10 +8,13 @@ out="$2"
 pkg=app.rakho.debug
 remote=/data/local/tmp/rakho-fixture
 # The end-to-end classes: run by Gradle below, then required to have run (issue #77).
-classes=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest
+# E2E_CLASSES overrides them (app-module classes only, class or class#method, comma-separated:
+# a filter naming another module's class fails to load in the app's test APK). E2E_PULL=0 skips
+# pulling exported videos, for runs without export tests (Android 17, issue #56).
+classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest}
 
 mkdir -p "$out"
-adb wait-for-device
+tools/ci/wait_for_device.sh
 adb shell rm -rf "$remote"
 adb shell mkdir -p "$remote"
 adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$remote"/ > /dev/null
@@ -24,7 +27,7 @@ if ! ./gradlew --console=plain :app:connectedDebugAndroidTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.testInstrumentationRunnerArguments.class="$classes" \
   -Pandroid.testInstrumentationRunnerArguments.fixtureDir="$remote"; then
-  python3 tools/ci/print_test_failures.py 'app/build/outputs/androidTest-results/**/*.xml'
+  python3 tools/ci/print_test_failures.py '*/build/outputs/androidTest-results/**/*.xml'
   echo "::group::logcat (errors and the app)"
   adb logcat -d '*:E' | tail -200 || true
   echo "::endgroup::"
@@ -33,8 +36,10 @@ fi
 
 # Gradle reports success even when the APK never installed and no test ran (issue #77).
 expect=()
-for c in ${classes//,/ }; do expect+=(--expect-class "$c"); done
-python3 tools/ci/assert_tests_ran.py "${expect[@]}" 'app/build/outputs/androidTest-results/**/*.xml'
+for c in ${classes//,/ }; do expect+=(--expect-class "${c%%#*}"); done
+python3 tools/ci/assert_tests_ran.py "${expect[@]}" '*/build/outputs/androidTest-results/**/*.xml'
+
+if [ "${E2E_PULL:-1}" = "0" ]; then exit 0; fi
 
 # The test leaves its results in app-private storage; run-as reads them from the debug build.
 # Gradle is told to leave the app installed; otherwise its private files are gone by now.

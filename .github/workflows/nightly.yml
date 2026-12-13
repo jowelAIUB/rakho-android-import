@@ -86,3 +86,48 @@ jobs:
           name: emulator-${{ matrix.api }}-evidence
           path: evidence/
           retention-days: 30
+
+  android17-full:
+    name: Full device suite on Android 17 (tracks emulator defect)
+    # Video encoding through the GPU aborts on API 37 emulator images (mapper.ranchu,
+    # "!rcEnc->featureInfo()->hasReadColorBufferDma", issue #56), so exports can't pass here
+    # yet. This run lists every test's result; when the export tests pass, promote them.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/emulator-host
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: "21"
+      - uses: ./.github/actions/fixture-tools
+        with:
+          python-version: "3.13"
+      - name: Generate a 360x640 fixture
+        run: python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
+      - name: Build test APKs
+        run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
+      - name: Every end-to-end test on Android 17
+        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        with:
+          api-level: "37.0"
+          arch: x86_64
+          target: google_atd
+          ram-size: 4096M
+          disable-animations: true
+          disk-size: 6000M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
+          script: E2E_PULL=0 bash tools/ci/emulator_export.sh fixtures/e2e evidence
+      - name: Each test's result
+        if: always()
+        run: |
+          python3 - <<'PY' | tee -a "$GITHUB_STEP_SUMMARY"
+          import glob, xml.etree.ElementTree as ET
+          print("### Android 17 full suite")
+          for path in glob.glob('app/build/outputs/androidTest-results/**/*.xml', recursive=True):
+              for c in ET.parse(path).getroot().iter('testcase'):
+                  bad = c.find('failure') is not None or c.find('error') is not None
+                  state = 'FAIL' if bad else 'SKIP' if c.find('skipped') is not None else 'PASS'
+                  print(f"- {state} {c.get('classname')}.{c.get('name')}")
+          PY

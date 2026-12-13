@@ -25,6 +25,24 @@ Emulators supplement the physical-device matrix in [quality-and-release.md](qual
 
 CI retries a Gradle command only when its log shows a repository error, such as HTTP 429 from Maven Central ([gradle_retry.sh](../tools/ci/gradle_retry.sh)). Test and compile failures fail immediately.
 
+## Android 17 (API 37) emulator
+
+Testers run Android 17, so CI runs **Device tests on emulator (API 37)** on every pull request: the app smoke test, editor preview playback, and trim then undo. Before it became required, it passed 10 of 10 runs.
+
+Video **exports are not tested on the Android 17 emulator**. That is an emulator defect, not an app one, established over 13 CI experiments (issue #56):
+
+- `google_apis` 37.0 cannot install apps: `system_server` drops the install (`Broken pipe`, `User 0 is not ready`). `google_atd` and `default` install and run.
+- Every export then fails on every image and GPU mode (`swiftshader_indirect`, `guest`, `angle_indirect`). The emulator's graphics mapper aborts the encoder process when it reads a GPU colour buffer:
+  `mapper.ranchu: Assertion failed: !rcEnc->featureInfo()->hasReadColorBufferDma` → `Codec2 component "c2.android.avc.encoder" died`. Hosts without the `ReadColorBufferDma` feature, such as GitHub's Linux runners, hit this. Other projects report the same abort.
+- Encoding without the GPU (raw `MediaCodec` with byte buffers) passes. Real phones use their vendor's mapper, not `mapper.ranchu`.
+
+Exports are frame-verified on API 29 and 36 instead. The nightly **Full device suite on Android 17** job runs every end-to-end test there and lists each result. When its exports pass, promote them to the required job.
+
+Two lessons now apply to every emulator job:
+
+- `tools/ci/wait_for_device.sh` waits for three consecutive healthy checks (current user, user storage unlocked, package manager), not just `sys.boot_completed`.
+- `tools/ci/assert_tests_ran.py` fails a job in which no test ran. Gradle reports success when the APK never installed (#77).
+
 ## Code scanning
 
 CodeQL, the lint SARIF upload and dependency review need a public repository, or GitHub Code Security on a private one. Dependency review also needs **Settings → Advanced Security → Dependency graph** turned on, or it fails with `Forbidden`. For a private repository with Code Security, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then they are skipped. Lint still fails the build on any error.
