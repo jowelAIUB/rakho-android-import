@@ -28,7 +28,7 @@ jobs:
       - uses: ./.github/actions/emulator-host
       - name: API 37 system images on offer
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E "system-images;android-37" | sort -u | tee -a "$GITHUB_STEP_SUMMARY" || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list 2>/dev/null | grep -E "system-images;android-37|platforms;android-37" | sort -u | tee -a "$GITHUB_STEP_SUMMARY" || true
           free -g | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: ./.github/actions/gradle-setup
         with:
@@ -44,7 +44,8 @@ jobs:
         id: run
         uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
-          api-level: 37
+          # SDK packages are named android-37.0 from Android 17 on; "37" finds no platform (run 1).
+          api-level: 37.0
           arch: x86_64
           target: google_apis
           # Google: Android 17 phone images need at least 4 GB of RAM.
