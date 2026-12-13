@@ -119,6 +119,10 @@ class ExportEndToEndTest {
         // Sections never cross a cut: everything before 32 s is 10 sections (960 frames).
         val before = graph.exports.sections(job.id)
         assertEquals(10, before.size)
+        // The failure screen can share what failed (issue #48).
+        val report = app.rakho.diagnostics.ExportReports.forJob(context, job.id)
+        assertEquals("report: $report", true, report?.contains("DECODE_ERROR") == true && report.contains("section 11 of") &&
+            report.contains("Encoder chosen: ") && report.contains("Frame: 1020"))
 
         graph.coordinator.resume(job.id)
         val outcome = graph.coordinator.run(job.id)

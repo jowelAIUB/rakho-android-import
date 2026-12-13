@@ -103,6 +103,7 @@
     <string name="rescue_relink">হারানো ক্লিপ খুঁজুন</string>
     <string name="rescue_free_space">ফোনে জায়গা খালি করে আবার চেষ্টা করুন।</string>
     <string name="rescue_edit_safe">আপনার সম্পাদনা এই ফোনে সেভ আছে।</string>
+    <string name="export_share_details">প্রযুক্তিগত তথ্য শেয়ার করুন</string>
     <string name="rescue_not_enabled">এই এক্সপোর্টে রেসকিউ চালু ছিল না, তাই শুরু থেকে আবার হবে।</string>
     <string name="saved_title">গ্যালারিতে সেভ হয়েছে</string>
     <string name="saved_details">%1$s · %2$s · %3$s</string>

@@ -159,6 +159,7 @@ private fun Rescue(graph: AppGraph, j: ExportJob, rate: FrameRate, onOpenProject
         else -> PrimaryButton(stringResource(if (j.state == JobState.PAUSED) R.string.resume else R.string.rescue_retry), { resume(false) }, enabled = !busy)
     }
     Text(stringResource(R.string.rescue_edit_safe), color = Rakho.Muted)
+    TechnicalDetails(j.id, j.updatedAtMs)
     SecondaryButton(stringResource(R.string.export_cancel), { graph.launcher.cancel(j.id) })
 }
 
@@ -187,4 +188,22 @@ private fun Saved(graph: AppGraph, j: ExportJob, onDone: () -> Unit) {
         })
     }
     SecondaryButton(stringResource(R.string.done), onDone)
+}
+
+/**
+ * Opens the share sheet with this export's technical report (codec names and errors, no media
+ * or file names), so a tester can send it. Hidden when the failure left no report.
+ */
+@Composable
+private fun TechnicalDetails(jobId: String, updatedAtMs: Long) {
+    val context = LocalContext.current
+    val report by produceState<String?>(null, jobId, updatedAtMs) {
+        value = withContext(Dispatchers.IO) { app.rakho.diagnostics.ExportReports.forJob(context, jobId) }
+    }
+    val text = report ?: return
+    val title = stringResource(R.string.export_share_details)
+    SecondaryButton(title, {
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        context.startActivity(Intent.createChooser(send, title))
+    })
 }

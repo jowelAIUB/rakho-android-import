@@ -3,6 +3,8 @@ package app.rakho
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import com.google.common.truth.Truth.assertThat
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.rakho.data.RakhoDatabase
@@ -66,6 +68,35 @@ class RescueScreenTest {
         compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
         compose.waitUntilAtLeastOneExists(hasText("This export did not use Export Rescue", substring = true), TIMEOUT_MS)
         compose.onNodeWithText("This export did not use Export Rescue, so it starts again from the beginning.", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `technical details are shared from the failure screen when the export kept a report`() {
+        val (graph, job) = seededGraph(rescue = true)
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        app.rakho.diagnostics.ExportReports.record(context, job,
+            app.rakho.diagnostics.ExportReports.Context("DECODE_ERROR (4001) during section 11 of 12", encoder = "c2.android.avc.encoder"),
+            IllegalStateException("codec gave up"))
+        compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
+        compose.waitUntilExactlyOneExists(hasText("Share technical details"), TIMEOUT_MS)
+        compose.onNodeWithText("Share technical details").performClick()
+        val chooser = org.robolectric.Shadows.shadowOf(context as android.app.Application).nextStartedActivity
+        assertThat(chooser.action).isEqualTo(android.content.Intent.ACTION_CHOOSER)
+        @Suppress("DEPRECATION")
+        val send = chooser.getParcelableExtra<android.content.Intent>(android.content.Intent.EXTRA_INTENT)!!
+        assertThat(send.type).isEqualTo("text/plain")
+        val text = send.getStringExtra(android.content.Intent.EXTRA_TEXT)!!
+        assertThat(text).contains("DECODE_ERROR (4001) during section 11 of 12")
+        assertThat(text).contains("Encoder chosen: c2.android.avc.encoder")
+        assertThat(text).contains("codec gave up")
+    }
+
+    @Test
+    fun `no technical details button when the failure left no report`() {
+        val (graph, job) = seededGraph(rescue = true)
+        compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
+        compose.waitUntilExactlyOneExists(hasText("80% saved"), TIMEOUT_MS)
+        compose.onNodeWithText("Share technical details").assertDoesNotExist()
     }
 
     private companion object {

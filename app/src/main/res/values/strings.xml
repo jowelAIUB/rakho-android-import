@@ -118,6 +118,7 @@
     <string name="rescue_relink">Find the missing clip</string>
     <string name="rescue_free_space">Free up space on your phone, then try again.</string>
     <string name="rescue_edit_safe">Your edit is saved on this phone.</string>
+    <string name="export_share_details">Share technical details</string>
     <string name="rescue_not_enabled">This export did not use Export Rescue, so it starts again from the beginning.</string>
 
     <!-- 19 Saved -->
