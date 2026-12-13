@@ -36,8 +36,17 @@ jobs:
       - uses: ./.github/actions/fixture-tools
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - name: Generate the 360x640 fixture
-        run: python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
+      - name: Generate a 360x640 fixture and camera-like clips
+        run: |
+          python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
+          # A clip at a variable frame rate, as phone cameras record: every 29th frame is missing
+          # and the rest keep their real times (289 pictures in 10 s). Issue #52.
+          ffmpeg -v error -y -f lavfi -i testsrc2=size=360x640:rate=30:duration=10 -f lavfi -i sine=frequency=440:duration=10 \
+            -vf "select='not(eq(mod(n\,29)\,7))'" -fps_mode vfr -c:v libx264 -preset veryfast -pix_fmt yuv420p -bf 0 \
+            -c:a aac -shortest fixtures/e2e/vfr.mp4
+          # 60 fps, as many phones record (issue #54): 360 pictures in 6 s.
+          ffmpeg -v error -y -f lavfi -i testsrc2=size=360x640:rate=60:duration=6 -f lavfi -i sine=frequency=330:duration=6 \
+            -c:v libx264 -preset veryfast -pix_fmt yuv420p -bf 0 -c:a aac -shortest fixtures/e2e/fps60.mp4
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: End-to-end exports on API 37
@@ -61,6 +70,13 @@ jobs:
             python tools/fixture/verify.py "$f" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
             tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
           done
+          # The sheet's real qualities, checked at the size they display (issue #47).
+          for q in 720p 1080p; do
+            f=evidence/portrait-$q.mp4
+            python tools/fixture/verify.py "$f" --profile "$q-avc" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
+            tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
+          done
+          cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
           exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
