@@ -44,8 +44,8 @@ jobs:
         id: run
         uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
         with:
-          # SDK packages are named android-37.0 from Android 17 on; "37" finds no platform (run 1).
-          api-level: 37.0
+          # SDK packages are named android-37.0 from Android 17 on. Quoted: YAML reads 37.0 as the number 37 (runs 1 and 2).
+          api-level: "37.0"
           arch: x86_64
           target: google_apis
           # Google: Android 17 phone images need at least 4 GB of RAM.
