@@ -57,8 +57,10 @@ class ExportService : LifecycleService() {
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     private fun startInForeground(jobId: String) {
         ensureChannel()
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(jobId, 0, 0),
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
+        // The platform call, not ServiceCompat: androidx.core 1.19.1 masks the type with the
+        // Android 14 types (0x40000FFF) on Android 14+, which turns mediaProcessing (0x2000,
+        // Android 15) into 0 and the system refuses "type none" (issue #33).
+        startForeground(NOTIFICATION_ID, notification(jobId, 0, 0), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROCESSING)
     }
 
     /** Android 15+: the shared budget for media processing ran out. Stop promptly; verified work is kept. */
