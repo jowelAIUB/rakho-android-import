@@ -94,7 +94,10 @@ class Mp4AssemblerTest {
         val verifier = SectionVerifier(context)
         val ok = verifier.check(Fixture.section(8), 120, profile)
         assertThat(ok).isInstanceOf(SectionCheck.Valid::class.java)
-        assertThat(verifier.check(Fixture.section(8), 121, profile)).isInstanceOf(SectionCheck.Invalid::class.java)
+        // 120 pictures cannot fill fewer frames; one frame more is camera-style variable rate (below).
+        assertThat(verifier.check(Fixture.section(8), 119, profile)).isEqualTo(SectionCheck.Invalid("120 pictures for 119 frames"))
+        assertThat(verifier.check(Fixture.section(8), 121, profile)).isInstanceOf(SectionCheck.Valid::class.java)
+        assertThat(verifier.check(Fixture.section(8), 140, profile)).isInstanceOf(SectionCheck.Invalid::class.java)
         assertThat(verifier.check(Fixture.section(8), 120, profile.copy(width = 272))).isInstanceOf(SectionCheck.Invalid::class.java)
         // Same encoder settings give the same codec configuration in every section.
         val configs = (0..9).map { (verifier.check(Fixture.section(it), 120, profile) as SectionCheck.Valid).codecConfigDigest }.toSet()
@@ -123,5 +126,85 @@ class Mp4AssemblerTest {
         assertThat(store.jobDir("job").list()).asList().containsExactly("section-003.mp4")
         store.file("job", ok.fileName).appendBytes(byteArrayOf(1))
         assertThat(store.reconcile("job", mapOf(ok.fileName to ok.section))[3]).isEqualTo(app.rakho.domain.render.FileCheck.CHECKSUM_MISMATCH)
+    }
+
+    /**
+     * Rewrites a real section with its picture times stretched by [num]/[den], as a camera
+     * recording slightly below 30 fps produces: the same H.264 pictures, fewer per second.
+     */
+    private fun stretched(source: java.io.File, num: Long, den: Long): java.io.File {
+        val out = tmp.newFile("stretched-${source.name}")
+        val muxer = androidx.media3.muxer.Mp4Muxer.Builder(androidx.media3.muxer.SeekableMuxerOutput.of(java.io.FileOutputStream(out))).build()
+        TrackReader.open(context, source, "video/").use { r ->
+            val track = muxer.addTrack(r.format)
+            val buffer = java.nio.ByteBuffer.allocateDirect(4 shl 20)
+            var last = 0L
+            while (true) {
+                val size = r.read(buffer)
+                if (size < 0) break
+                last = maxOf(last, r.sampleTimeUs * num / den)
+                muxer.writeSampleData(track, buffer, androidx.media3.muxer.BufferInfo(r.sampleTimeUs * num / den, size,
+                    if (r.isSync) androidx.media3.common.C.BUFFER_FLAG_KEY_FRAME else 0))
+                r.advance()
+            }
+            muxer.writeSampleData(track, java.nio.ByteBuffer.allocateDirect(0),
+                androidx.media3.muxer.BufferInfo(last + 33_333 * num / den, 0, androidx.media3.common.C.BUFFER_FLAG_END_OF_STREAM))
+        }
+        muxer.close()
+        return out
+    }
+
+    /** Presentation times of the video track, sorted. */
+    private fun videoTimes(file: java.io.File): List<Long> = TrackReader.open(context, file, "video/").use { r ->
+        buildList {
+            while (!r.ended && r.sampleTimeUs != -1L) { add(r.sampleTimeUs); r.advance() }
+        }.sorted()
+    }
+
+    @Test
+    fun `variable frame rate camera footage verifies and assembles with one held frame (issue 52)`() {
+        // The tester's failure: a 4-second section held 119 pictures, not 120. Here: 120 real
+        // pictures (with B-frames) spread over 121 frames.
+        val profile = OutputProfile(width = 270, height = 480, videoBitrate = 1_000_000)
+        val vfr = stretched(Fixture.section(4), 121, 120)
+        assertThat(SectionVerifier(context).check(vfr, 121, profile)).isInstanceOf(SectionCheck.Valid::class.java)
+
+        val parts = (0..9).map { i ->
+            when {
+                i < 4 -> SectionFile(Fixture.section(i), i * 120L, 120)
+                i == 4 -> SectionFile(vfr, 480, 121)
+                else -> SectionFile(Fixture.section(i), i * 120L + 1, 120)
+            }
+        }
+        val out = tmp.newFile("vfr.mp4")
+        val report = Mp4Assembler(context).assemble(parts, java.io.File(Fixture.rescue, "mix.m4a"), rate, 1201, out)
+        assertThat(report.videoSamples).isEqualTo(1200)
+        assertThat(report.videoDurationUs).isEqualTo(rate.startUs(1201))
+
+        // Every picture sits on a distinct frame of the project clock; exactly one frame is held.
+        val times = videoTimes(out)
+        assertThat(times).hasSize(1200)
+        val frames = times.map { rate.nearestFrame(it) }
+        assertThat(frames.toSet()).hasSize(1200)
+        assertThat(times.zip(frames).all { (t, f) -> kotlin.math.abs(t - rate.startUs(f)) <= 1 }).isTrue()
+        assertThat(frames.zipWithNext { a, b -> b - a }.count { it == 2L }).isEqualTo(1)
+        assertThat(frames.first()).isEqualTo(0)
+        assertThat(frames.last()).isEqualTo(1200)
+
+        // The joined H.264 stream still decodes from start to end.
+        val ffmpeg = ProcessBuilder("ffmpeg", "-v", "error", "-i", out.path, "-f", "null", "-").redirectErrorStream(true).start()
+        val errors = ffmpeg.inputStream.bufferedReader().readText()
+        assertThat(ffmpeg.waitFor()).isEqualTo(0)
+        assertThat(errors.trim()).isEmpty()
+    }
+
+    @Test
+    fun `the assembler refuses a section it cannot place, with the reason`() {
+        val e = assertThrows(AssemblyException::class.java) {
+            val parts = sections().toMutableList().apply { this[9] = SectionFile(Fixture.section(9), 1080, 140) }
+            Mp4Assembler(context).assemble(parts, java.io.File(Fixture.rescue, "mix.m4a"), rate, 1220, tmp.newFile())
+        }
+        assertThat(e.reason).isEqualTo(AssemblyException.Reason.FRAME_MISMATCH)
+        assertThat(e.message).contains("no picture for 20 frames")
     }
 }

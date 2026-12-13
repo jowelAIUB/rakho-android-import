@@ -201,7 +201,7 @@ jobs:
           disable-animations: true
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest
+          script: ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest
       - name: Explain failures
         if: failure()
         run: python3 tools/ci/print_test_failures.py '**/build/outputs/androidTest-results/**/*.xml'
@@ -231,8 +231,14 @@ jobs:
       - uses: ./.github/actions/fixture-tools
         with:
           python-version: ${{ env.PYTHON_VERSION }}
-      - name: Generate a 360x640 fixture
-        run: python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
+      - name: Generate a 360x640 fixture and a variable frame rate clip
+        run: |
+          python tools/fixture/generate.py --out fixtures/e2e --width 360 --height 640 --no-reference
+          # A clip at a variable frame rate, as phone cameras record: every 29th frame is missing
+          # and the rest keep their real times (289 pictures in 10 s). Issue #52.
+          ffmpeg -v error -y -f lavfi -i testsrc2=size=360x640:rate=30:duration=10 -f lavfi -i sine=frequency=440:duration=10 \
+            -vf "select='not(eq(mod(n\,29)\,7))'" -fps_mode vfr -c:v libx264 -preset veryfast -pix_fmt yuv420p -bf 0 \
+            -c:a aac -shortest fixtures/e2e/vfr.mp4
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Standard and rescued exports on the emulator

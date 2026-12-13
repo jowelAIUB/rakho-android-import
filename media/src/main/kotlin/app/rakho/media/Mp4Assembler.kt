@@ -40,8 +40,9 @@ class AssemblyException(val reason: Reason, message: String) : Exception(message
  * assembly can be tested on the JVM with real files.
  *
  * Timing rules, each confirmed against the Media3 1.11 sources:
- * - Every video sample is mapped to its exact project frame and given the timestamp of that
- *   frame on the project clock, so rounding in each section's timescale cannot accumulate.
+ * - Every video sample is placed on a project frame by [SectionTiming] and given the timestamp
+ *   of that frame on the project clock, so rounding in each section's timescale cannot
+ *   accumulate. A frame the camera never recorded shows the previous picture a little longer.
  * - Media3's MP4 parser reports AAC priming as `encoderDelay` and leaves timestamps
  *   unshifted, while Mp4Muxer only writes a priming edit list for negative timestamps. Audio
  *   samples are therefore shifted back by the encoder delay.
@@ -91,31 +92,25 @@ class Mp4Assembler(private val context: Context) {
                         if (!sameConfig(reader.format, videoFormat)) {
                             throw AssemblyException(AssemblyException.Reason.CODEC_CONFIG_MISMATCH, "${section.file.name} uses a different codec configuration")
                         }
-                        val seen = BooleanArray(section.frames.toInt())
-                        var first = true
+                        if (!reader.isSync) {
+                            throw AssemblyException(AssemblyException.Reason.NOT_SYNC_START, "${section.file.name} does not start with a sync sample")
+                        }
+                        // The same placement the verifier accepted: variable-rate camera footage may
+                        // hold a picture over two frames; the section's length never changes.
+                        val slots = when (val p = SectionTiming.place(context, section.file, section.frames, rate)) {
+                            is SectionTiming.Placement.Ok -> p.slots
+                            is SectionTiming.Placement.Bad -> throw AssemblyException(AssemblyException.Reason.FRAME_MISMATCH, "${section.file.name}: ${p.reason}")
+                        }
+                        var k = 0
                         while (true) {
                             val size = reader.read(buffer)
                             if (size < 0) break
-                            val local = rate.frameAt(reader.sampleTimeUs.coerceAtLeast(0) + HALF_FRAME_TOLERANCE_US)
-                            if (local !in 0 until section.frames || seen[local.toInt()]) {
-                                throw AssemblyException(AssemblyException.Reason.FRAME_MISMATCH,
-                                    "${section.file.name}: sample at ${reader.sampleTimeUs} µs maps to frame $local")
-                            }
-                            seen[local.toInt()] = true
-                            if (first && !reader.isSync) {
-                                throw AssemblyException(AssemblyException.Reason.NOT_SYNC_START, "${section.file.name} does not start with a sync sample")
-                            }
-                            first = false
-                            val pts = rate.startUs(section.startFrame + local)
+                            val pts = rate.startUs(section.startFrame + slots[k++])
                             // Interleave: write audio up to this point of the timeline first.
                             audioSamples += drainAudio(audioReader, muxer, audioTrack, audioBuffer, untilUs = pts, delayUs = delayUs)
                             muxer.writeSampleData(videoTrack, buffer, BufferInfo(pts, size, if (reader.isSync) C.BUFFER_FLAG_KEY_FRAME else 0))
                             videoSamples++
                             reader.advance()
-                        }
-                        val missing = seen.count { !it }
-                        if (missing > 0) {
-                            throw AssemblyException(AssemblyException.Reason.FRAME_MISMATCH, "${section.file.name} is missing $missing frames")
                         }
                     }
                 }
@@ -153,8 +148,6 @@ class Mp4Assembler(private val context: Context) {
         private const val MAX_AUDIO_SAMPLE_BYTES = 64 * 1024
         private val EMPTY: ByteBuffer = ByteBuffer.allocateDirect(0)
 
-        /** Container timestamps may round down by a few microseconds; never more than half a frame. */
-        private const val HALF_FRAME_TOLERANCE_US = 100L
     }
 }
 
