@@ -11,15 +11,15 @@ remote=/data/local/tmp/rakho-fixture
 # E2E_CLASSES overrides them (app-module classes only, class or class#method, comma-separated:
 # a filter naming another module's class fails to load in the app's test APK). E2E_PULL=0 skips
 # pulling exported videos, for runs without export tests (Android 17, issue #56).
-classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest}
+classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest}
 
 mkdir -p "$out"
 tools/ci/wait_for_device.sh
 adb shell rm -rf "$remote"
 adb shell mkdir -p "$remote"
 adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$remote"/ > /dev/null
-for extra in vfr.mp4 fps60.mp4; do
-  if [ -f "$fixture/$extra" ]; then adb push "$fixture/$extra" "$remote"/ > /dev/null; fi
+for extra in "$fixture"/vfr.mp4 "$fixture"/fps60.mp4 "$fixture"/orient-*.mp4; do
+  if [ -f "$extra" ]; then adb push "$extra" "$remote"/ > /dev/null; fi
 done
 
 adb logcat -c || true
@@ -53,6 +53,11 @@ for name in $names; do
     echo "::error::$name pulled from the device is not an MP4: $(head -c 200 "$out/$name")"
     exit 1
   fi
+done
+# Orientation matrix (issue #68): the manifest names every export to check.
+adb exec-out run-as "$pkg" cat files/e2e/orientation.json > "$out/orientation.json"
+for name in $(python3 -c 'import json,sys; print(" ".join(c["file"] for c in json.load(open(sys.argv[1]))))' "$out/orientation.json"); do
+  adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
 done
 adb shell getprop ro.build.version.sdk > "$out/sdk.txt"
 adb shell dumpsys media.player 2>/dev/null | grep -i "c2\.\|omx\." | head -20 > "$out/codecs.txt" || true

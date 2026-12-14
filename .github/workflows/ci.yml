@@ -203,7 +203,7 @@ jobs:
           disable-animations: true
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: tools/ci/wait_for_device.sh && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest
+          script: tools/ci/wait_for_device.sh && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest
       - name: Check the tests ran
         # Gradle reports success even when the APK never installed and no test ran (issue #77).
         run: >
@@ -250,6 +250,11 @@ jobs:
           # 60 fps, as many phones record (issue #54): 360 pictures in 6 s.
           ffmpeg -v error -y -f lavfi -i testsrc2=size=360x640:rate=60:duration=6 -f lavfi -i sine=frequency=330:duration=6 \
             -c:v libx264 -preset veryfast -pix_fmt yuv420p -bf 0 -c:a aac -shortest fixtures/e2e/fps60.mp4
+          # Orientation and shape sources (issue #68): quadrants as displayed; r90/r270 store
+          # landscape pixels plus a rotation tag, as phone cameras record portrait video.
+          for spec in 640x360:0 480x360:0 360x360:0 360x640:0 360x640:90 360x640:270 640x360:180; do
+            python tools/fixture/orientation.py make "fixtures/e2e/orient-${spec%%:*}-r${spec##*:}.mp4" --size "${spec%%:*}" --rotation "${spec##*:}" --seconds 1
+          done
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Standard and rescued exports on the emulator
@@ -275,6 +280,10 @@ jobs:
             python tools/fixture/verify.py "$f" --profile "$q-avc" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
             tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
           done
+          # Every source orientation and shape in every canvas (issue #68).
+          # Written to a file first: without pipefail, "| tee" would hide the checker's exit status.
+          python tools/fixture/orientation.py check-manifest evidence/orientation.json > evidence/orientation.txt || status=1
+          tee -a "$GITHUB_STEP_SUMMARY" < evidence/orientation.txt
           cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
           exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
