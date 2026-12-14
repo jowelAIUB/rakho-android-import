@@ -54,6 +54,8 @@ class RescueScreenTest {
         compose.setContent { RakhoTheme { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) } }
         // The job arrives from Room on an IO thread, which Compose's idling does not track.
         compose.waitUntilExactlyOneExists(hasText("80% saved"), TIMEOUT_MS)
+        // The clip number is a second load (the saved revision) after the job: wait for it too.
+        compose.waitUntilAtLeastOneExists(hasText("in clip 5", substring = true), TIMEOUT_MS)
         compose.onNodeWithText("Export Rescue", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Stopped at 0:34.00", useUnmergedTree = true).assertExists()
         compose.onNodeWithText("Your phone couldn't process a frame in clip 5. The first 0:32.00 are saved.", useUnmergedTree = true).assertExists()
