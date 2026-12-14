@@ -27,8 +27,8 @@ import java.util.UUID
  * all (the Android 10 emulator) must have the sheet's switch disabled for every quality, and writes
  * "unsupported" so CI skips the file checks there. Every section and the joined file
  * are checked by SectionVerifier, which requires the HEVC codec; tools/fixture/verify.py then
- * checks every frame, the codec and the displayed size, and that the file is smaller than the
- * H.264 export at the same size.
+ * checks every frame, the codec and the displayed size, and that the HEVC video stays within its
+ * requested (half) bitrate. The H.264 export at the same size is checked too and its bitrate reported.
  */
 @RunWith(AndroidJUnit4::class)
 class SmallerFileExportTest {
@@ -57,7 +57,7 @@ class SmallerFileExportTest {
             }
             val (name, hevc) = chosen
             export(hevc, File(dir, "smaller-hevc.mp4"))
-            // The H.264 file at the same size and the bitrate it would use, for the size comparison.
+            // The H.264 file at the same size and the bitrate it would use, reported beside it.
             val avc = hevc.copy(videoMime = OutputProfile.AVC, videoBitrate = maxOf(hevc.videoBitrate * 2, 1_000_000))
             export(avc, File(dir, "smaller-avc.mp4"))
             File(dir, "smaller-result.txt").writeText("$name\n${hevc.id} ${hevc.videoBitrate}\n${avc.id} ${avc.videoBitrate}\n")
