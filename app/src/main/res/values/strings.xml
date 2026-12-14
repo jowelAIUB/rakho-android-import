@@ -50,7 +50,6 @@
     <string name="tool_split">Split</string>
     <string name="tool_trim">Trim</string>
     <string name="tool_delete">Delete clip</string>
-    <string name="tool_audio">Audio</string>
     <string name="tool_captions">Captions</string>
     <string name="tool_looks">Looks</string>
     <string name="tool_canvas">Canvas</string>
@@ -66,6 +65,16 @@
     <string name="done_deleted">Clip deleted</string>
     <string name="done_muted">Clip muted</string>
     <string name="done_unmuted">Clip sound on</string>
+    <string name="volume_title">Sound · clip %1$d</string>
+    <string name="percent">%1$d%%</string>
+    <string name="music_title">Music</string>
+    <string name="music_none">No music yet.</string>
+    <string name="music_add">+ Add music</string>
+    <string name="timeline_no_sound">No sound</string>
+    <string name="done_volume">Volume %1$d%%</string>
+    <string name="done_music_added">Music added</string>
+    <string name="done_music_removed">Music removed</string>
+    <string name="done_music_volume">Music volume %1$d%%</string>
     <string name="trim_start">Start</string>
     <string name="trim_end">End</string>
     <string name="trim_title">Trim clip %d</string>
@@ -83,7 +92,6 @@
     <string name="caption_add">Add caption at playhead</string>
     <string name="caption_text">Caption text</string>
     <string name="caption_seconds">Show for (seconds)</string>
-    <string name="music_pick">Choose music</string>
     <string name="music_remove">Remove music</string>
     <string name="music_volume">Music volume</string>
     <string name="clip_volume">Clip volume</string>

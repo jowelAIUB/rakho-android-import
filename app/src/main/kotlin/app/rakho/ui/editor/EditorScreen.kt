@@ -83,7 +83,7 @@ import app.rakho.ui.ValueSlider
 import app.rakho.ui.formatBytes
 import app.rakho.ui.theme.Rakho
 
-internal enum class Tool { TRIM, AUDIO, CAPTIONS, LOOKS, CANVAS, EXPORT }
+internal enum class Tool { TRIM, VOLUME, MUSIC, CAPTIONS, LOOKS, CANVAS, EXPORT }
 
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
@@ -100,7 +100,8 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
 
     val snackbar = remember { SnackbarHostState() }
     TrimmedNotice(s.trimmedTo, t.rate, snackbar, onUndo = vm::undo, onDismiss = vm::dismissTrimmed)
-    DoneNotice(s.done, snackbar, onUndo = vm::undo, onDismiss = vm::dismissDone)
+    DoneNotice(s.done, s.donePercent, snackbar, onUndo = vm::undo, onDismiss = vm::dismissDone)
+    val musicPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::pickMusic) }
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Rakho.Canvas)) {
@@ -147,7 +148,8 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
             IconButton({ vm.step(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.frame_forward)) }
         }
         EditorTimeline(t, s.playhead, s.selected, s.missingSources, vm.thumbnails::get,
-            onScrub = vm::seek, onSelect = vm::select, onCaptions = { tool = Tool.CAPTIONS }, onMusic = { tool = Tool.AUDIO })
+            onScrub = vm::seek, onSelect = vm::select, onCaptions = { tool = Tool.CAPTIONS }, onMusic = { tool = Tool.MUSIC },
+            noAudio = s.sources.filterValues { !it.hasAudio }.keys, onAddMusic = { musicPicker.launch(arrayOf("audio/*")) })
 
         s.effects?.let { e ->
             val n = e.trimmedCaptions.size + e.removedCaptions.size + e.shiftedCaptions.size
@@ -176,7 +178,16 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
             Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (current) {
                     Tool.TRIM -> Unit
-                    Tool.AUDIO -> AudioSheet(s, vm)
+                    Tool.VOLUME -> {
+                        val index = s.selected
+                        val clip = index?.let { s.timeline.clips.getOrNull(it) }
+                        if (index != null && clip != null) {
+                            VolumeSheet(index + 1, s.sources[clip.sourceId]?.hasAudio != false, clip.volume, clip.muted,
+                                onVolume = { v -> vm.setVolume(v, clip.muted) }, onMute = { m -> vm.setVolume(clip.volume, m) })
+                        }
+                    }
+                    Tool.MUSIC -> MusicSheet(s.timeline.music?.gain, onAdd = { tool = null; musicPicker.launch(arrayOf("audio/*")) },
+                        onGain = vm::setMusicGain, onRemove = { tool = null; vm.removeMusic() })
                     Tool.CAPTIONS -> CaptionSheet(s, vm)
                     Tool.LOOKS -> LookSheet(s, vm) { tool = null }
                     Tool.CANVAS -> CanvasSheet(s, vm)
@@ -221,13 +232,13 @@ private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit,
         if (clip != null) {
             ToolButton(stringResource(R.string.tool_trim)) { open(Tool.TRIM) }
             ToolButton(stringResource(R.string.tool_split), enabled = canSplit) { vm.split() }
-            ToolButton(stringResource(R.string.tool_volume)) { open(Tool.AUDIO) }
+            ToolButton(stringResource(R.string.tool_volume)) { open(Tool.VOLUME) }
             ToolButton(stringResource(if (clip.muted) R.string.tool_unmute else R.string.tool_mute)) { vm.toggleMute() }
             ToolButton(stringResource(R.string.tool_looks)) { open(Tool.LOOKS) }
             ToolButton(stringResource(R.string.tool_delete)) { vm.delete() }
             ToolButton(stringResource(R.string.tool_done)) { vm.select(null) }
         } else {
-            ToolButton(stringResource(R.string.tool_audio)) { open(Tool.AUDIO) }
+            ToolButton(stringResource(R.string.music_title)) { open(Tool.MUSIC) }
             ToolButton(stringResource(R.string.tool_captions)) { open(Tool.CAPTIONS) }
             ToolButton(stringResource(R.string.tool_looks), enabled = s.timeline.clips.isNotEmpty()) { open(Tool.LOOKS) }
             ToolButton(stringResource(R.string.tool_canvas)) { open(Tool.CANVAS) }
@@ -237,51 +248,24 @@ private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit,
 
 /** "Clip split · Undo" and the like after each clip edit; goes away by itself otherwise. */
 @Composable
-internal fun DoneNotice(done: EditDone?, host: SnackbarHostState, onUndo: () -> Unit, onDismiss: () -> Unit) {
+internal fun DoneNotice(done: EditDone?, percent: Int, host: SnackbarHostState, onUndo: () -> Unit, onDismiss: () -> Unit) {
     val message = done?.let {
-        stringResource(when (it) {
-            EditDone.SPLIT -> R.string.done_split
-            EditDone.DELETED -> R.string.done_deleted
-            EditDone.MUTED -> R.string.done_muted
-            EditDone.UNMUTED -> R.string.done_unmuted
-        })
+        when (it) {
+            EditDone.SPLIT -> stringResource(R.string.done_split)
+            EditDone.DELETED -> stringResource(R.string.done_deleted)
+            EditDone.MUTED -> stringResource(R.string.done_muted)
+            EditDone.UNMUTED -> stringResource(R.string.done_unmuted)
+            EditDone.VOLUME -> stringResource(R.string.done_volume, percent)
+            EditDone.MUSIC_ADDED -> stringResource(R.string.done_music_added)
+            EditDone.MUSIC_REMOVED -> stringResource(R.string.done_music_removed)
+            EditDone.MUSIC_VOLUME -> stringResource(R.string.done_music_volume, percent)
+        }
     }
     val undo = stringResource(R.string.undo)
-    LaunchedEffect(done) {
+    LaunchedEffect(done, percent) {
         if (message == null) return@LaunchedEffect
         val result = host.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Short)
         if (result == SnackbarResult.ActionPerformed) onUndo() else onDismiss()
-    }
-}
-
-/** Screen 07: music bed and clip volume. No microphone is requested: voiceover is not offered yet. */
-@kotlin.OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun AudioSheet(s: EditorState, vm: EditorViewModel) {
-    val clip = s.selected?.let { s.timeline.clips.getOrNull(it) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::pickMusic) }
-    Text(stringResource(R.string.tool_audio), style = MaterialTheme.typography.titleLarge)
-    val music = s.timeline.music
-    if (music == null) {
-        PrimaryButton(stringResource(R.string.music_pick), { picker.launch(arrayOf("audio/*")) })
-    } else {
-        var gain by remember(music) { mutableFloatStateOf(music.gain) }
-        Text(stringResource(R.string.music_volume))
-        ValueSlider(gain, { gain = it }, 0f..1f, onValueChangeFinished = { vm.setMusicGain(gain) })
-        TextButton(vm::removeMusic) { Text(stringResource(R.string.music_remove), color = Rakho.Warning) }
-    }
-    if (clip != null) {
-        if (s.sources[clip.sourceId]?.hasAudio == false) {
-            Text(stringResource(R.string.no_audio), color = Rakho.Muted)
-        } else {
-            var volume by remember(clip) { mutableFloatStateOf(clip.volume) }
-            Text(stringResource(R.string.clip_volume))
-            ValueSlider(volume, { volume = it }, 0f..2f, onValueChangeFinished = { vm.setVolume(volume, clip.muted) })
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.clip_mute), Modifier.weight(1f))
-                Switch(clip.muted, { vm.setVolume(clip.volume, it) })
-            }
-        }
     }
 }
 

@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -74,6 +76,9 @@ internal fun EditorTimeline(
     onCaptions: () -> Unit,
     onMusic: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Sources without an audio track: their clips show "No sound" (issue #35). */
+    noAudio: Set<SourceId> = emptySet(),
+    onAddMusic: () -> Unit = {},
 ) {
     val scale = TimelineScale(DP_PER_FRAME)
     val density = LocalDensity.current
@@ -126,7 +131,11 @@ internal fun EditorTimeline(
                         width = width.dp,
                         selected = i == selected,
                         missing = clip.sourceId in missing,
-                        muted = clip.muted,
+                        sound = when {
+                            clip.sourceId in noAudio -> Sound.NONE
+                            clip.muted || clip.volume == 0f -> Sound.MUTED
+                            else -> Sound.ON
+                        },
                         tiles = if (visible) Filmstrip.tiles(width, TILE_DP, clip.sourceStartUs, timeline.rate.startUs(clip.frames)) else emptyList(),
                         source = clip.sourceId,
                         thumbnail = thumbnail,
@@ -153,7 +162,17 @@ internal fun EditorTimeline(
                 Spacer(Modifier.width(half))
             }
             Spacer(Modifier.height(4.dp))
-            // Music
+            // Music: the bar once added, otherwise "+ Add music" where it will go.
+            if (timeline.music == null) {
+                Row {
+                    Spacer(Modifier.width(half))
+                    Box(Modifier.height(ROW_HEIGHT).border(1.dp, Rakho.Muted, RoundedCornerShape(6.dp))
+                        .clickable(onClick = onAddMusic).padding(horizontal = 10.dp).testTag("timeline_add_music"),
+                        contentAlignment = Alignment.Center) {
+                        Text(stringResource(R.string.music_add), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                }
+            }
             timeline.music?.let {
                 Row {
                     Spacer(Modifier.width(half))
@@ -180,21 +199,25 @@ private fun ClipStrip(
     width: Dp,
     selected: Boolean,
     missing: Boolean,
-    muted: Boolean,
+    sound: Sound,
     tiles: List<Tile>,
     source: SourceId,
     thumbnail: suspend (SourceId, Long) -> ImageBitmap?,
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
-    val mutedLabel = if (muted) stringResource(R.string.timeline_muted) else null
+    val soundLabel = when (sound) {
+        Sound.ON -> null
+        Sound.MUTED -> stringResource(R.string.timeline_muted)
+        Sound.NONE -> stringResource(R.string.timeline_no_sound)
+    }
     Box(
         Modifier.width(width).height(CLIP_HEIGHT).padding(horizontal = 1.dp).clip(shape)
             .background(if (missing) Rakho.Warning else Rakho.Raised)
             .then(if (selected) Modifier.border(3.dp, Rakho.Action, shape) else Modifier)
             .clickable(onClick = onClick)
             .semantics {
-                contentDescription = listOfNotNull(label, mutedLabel).joinToString(", ")
+                contentDescription = listOfNotNull(label, soundLabel).joinToString(", ")
                 this.selected = selected
             }
             .testTag("clip_$index"),
@@ -209,13 +232,18 @@ private fun ClipStrip(
         }
         Text(label, style = MaterialTheme.typography.labelSmall, color = Rakho.Text, maxLines = 1,
             modifier = Modifier.padding(4.dp).background(Rakho.Canvas.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
-        if (muted) {
-            Text(stringResource(R.string.timeline_muted), style = MaterialTheme.typography.labelSmall, color = Rakho.Warning, maxLines = 1,
-                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).background(Rakho.Canvas.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
-                    .padding(horizontal = 4.dp))
-        }
+        // Speaker badge: on, muted (orange) or no sound at all (grey).
+        Icon(
+            if (sound == Sound.ON) AudioIcons.On else AudioIcons.Off, contentDescription = null,
+            tint = when (sound) { Sound.ON -> Rakho.Text; Sound.MUTED -> Rakho.Warning; Sound.NONE -> Rakho.Muted },
+            modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).size(18.dp)
+                .background(Rakho.Canvas.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(2.dp).testTag("sound_$index"),
+        )
     }
 }
+
+/** What a clip's speaker badge shows. */
+private enum class Sound { ON, MUTED, NONE }
 
 /** 1 dp per frame: 30 dp a second, so a 10 s clip is about one phone width. */
 private const val DP_PER_FRAME = 1f

@@ -68,10 +68,12 @@ data class EditorState(
     val trimmedTo: Long? = null,
     /** The clip edit just made, for its confirmation with Undo (issue #36). */
     val done: EditDone? = null,
+    /** The volume in the [done] message, as a percentage, for VOLUME and MUSIC_VOLUME. */
+    val donePercent: Int = 0,
 )
 
 /** Clip edits confirmed with a short message and Undo. */
-enum class EditDone { SPLIT, DELETED, MUTED, UNMUTED }
+enum class EditDone { SPLIT, DELETED, MUTED, UNMUTED, VOLUME, MUSIC_ADDED, MUSIC_REMOVED, MUSIC_VOLUME }
 
 /**
  * Screens 05–12. Every committed edit is saved as a new revision before "Saved locally"
@@ -225,7 +227,17 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
     }
 
     fun dismissTrimmed() = _state.update { it.copy(trimmedTo = null) }
-    fun setVolume(volume: Float, muted: Boolean) = selectedClip?.let { id -> apply("volume") { editor.setVolume(it, id, volume, muted) } }
+    /** Sets the selected clip's volume and mute, confirming the change with Undo (issue #35). */
+    fun setVolume(volume: Float, muted: Boolean) {
+        val clip = _state.value.selected?.let { _state.value.timeline.clips.getOrNull(it) } ?: return
+        if (clip.volume == volume && clip.muted == muted) return
+        if (!apply("volume") { editor.setVolume(it, clip.id, volume, muted) }) return
+        val done = when {
+            muted != clip.muted -> if (muted) EditDone.MUTED else EditDone.UNMUTED
+            else -> EditDone.VOLUME
+        }
+        _state.update { it.copy(done = done, donePercent = percent(volume)) }
+    }
     /** Sets the selected clip's look, or every clip's when [all] or when no clip is selected. */
     fun setLook(look: Look?, all: Boolean) =
         (selectedClip ?: _state.value.timeline.clips.firstOrNull()?.id)?.let { id -> apply("look") { editor.setLook(it, id, look, all || selectedClip == null) } }
@@ -237,8 +249,16 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
     }
     fun removeCaption(index: Int) = _state.value.timeline.captions.getOrNull(index)?.let { c -> apply("remove caption") { editor.removeCaption(it, c.id) } }
     fun styleCaptions(style: CaptionStyle) = apply("caption style") { editor.styleAllCaptions(it, style) }
-    fun setMusicGain(gain: Float) = _state.value.timeline.music?.let { m -> apply("music volume") { editor.setMusic(it, m.copy(gain = gain)) } }
-    fun removeMusic() = apply("remove music") { editor.setMusic(it, null) }
+    fun setMusicGain(gain: Float) {
+        val m = _state.value.timeline.music ?: return
+        if (m.gain == gain) return
+        if (apply("music volume") { editor.setMusic(it, m.copy(gain = gain)) }) _state.update { it.copy(done = EditDone.MUSIC_VOLUME, donePercent = percent(gain)) }
+    }
+
+    fun removeMusic() {
+        if (_state.value.timeline.music == null) return
+        if (apply("remove music") { editor.setMusic(it, null) }) _state.update { it.copy(done = EditDone.MUSIC_REMOVED) }
+    }
 
     /** Adds a picked audio file as the music bed. */
     fun pickMusic(uri: Uri) {
@@ -256,7 +276,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
             graph.sources.save(probe.info, uri.toString(), probe.displayName, probe.mimeType, grant)
             uris[probe.info.id] = uri
             _state.update { it.copy(sources = it.sources + (probe.info.id to probe.info)) }
-            apply("music") { editor.setMusic(it, MusicTrack(probe.info.id)) }
+            if (apply("music") { editor.setMusic(it, MusicTrack(probe.info.id)) }) _state.update { it.copy(done = EditDone.MUSIC_ADDED) }
         }
     }
 

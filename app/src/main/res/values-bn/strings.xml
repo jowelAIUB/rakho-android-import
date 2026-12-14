@@ -39,7 +39,6 @@
     <string name="tool_split">ভাগ</string>
     <string name="tool_trim">ছাঁটাই</string>
     <string name="tool_delete">ক্লিপ মুছুন</string>
-    <string name="tool_audio">অডিও</string>
     <string name="tool_captions">ক্যাপশন</string>
     <string name="tool_looks">লুক</string>
     <string name="tool_canvas">ক্যানভাস</string>
@@ -55,6 +54,16 @@
     <string name="done_deleted">ক্লিপ মুছে ফেলা হয়েছে</string>
     <string name="done_muted">ক্লিপ মিউট করা হয়েছে</string>
     <string name="done_unmuted">ক্লিপের সাউন্ড চালু</string>
+    <string name="volume_title">সাউন্ড · ক্লিপ %1$d</string>
+    <string name="percent">%1$d%%</string>
+    <string name="music_title">মিউজিক</string>
+    <string name="music_none">এখনও কোনো মিউজিক নেই।</string>
+    <string name="music_add">+ মিউজিক যোগ করুন</string>
+    <string name="timeline_no_sound">সাউন্ড নেই</string>
+    <string name="done_volume">ভলিউম %1$d%%</string>
+    <string name="done_music_added">মিউজিক যোগ হয়েছে</string>
+    <string name="done_music_removed">মিউজিক সরানো হয়েছে</string>
+    <string name="done_music_volume">মিউজিকের ভলিউম %1$d%%</string>
     <string name="trim_start">শুরু</string>
     <string name="trim_end">শেষ</string>
     <string name="trim_title">ক্লিপ %d ছাঁটাই</string>
@@ -72,7 +81,6 @@
     <string name="caption_add">প্লেহেডে ক্যাপশন যোগ করুন</string>
     <string name="caption_text">ক্যাপশনের লেখা</string>
     <string name="caption_seconds">কত সেকেন্ড দেখাবে</string>
-    <string name="music_pick">গান বেছে নিন</string>
     <string name="music_remove">গান সরান</string>
     <string name="music_volume">গানের ভলিউম</string>
     <string name="clip_volume">ক্লিপের ভলিউম</string>

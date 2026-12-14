@@ -21,6 +21,7 @@ import androidx.media3.transformer.EditedMediaItemSequence
 import androidx.media3.transformer.Effects
 import app.rakho.domain.model.Canvas
 import app.rakho.domain.model.Fit
+import app.rakho.domain.model.Clip
 import app.rakho.domain.model.SourceId
 import app.rakho.domain.model.Timeline
 import app.rakho.domain.render.OutputProfile
@@ -80,7 +81,7 @@ class RenderGraph(
         // Declaring both track types makes Transformer generate silence for clips without audio.
         val video = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)).addItems(timeline.clips.map { clip ->
             item(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate))
-                .setEffects(Effects(audioChain(if (clip.muted) 0f else clip.volume),
+                .setEffects(Effects(audioChain(clipGain(clip)),
                     listOfNotNull(dropToRate(timeline, clip.sourceId).takeIf { forExport }) + Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
                 .build()
         }).build()
@@ -112,7 +113,7 @@ class RenderGraph(
                 addItem(
                     item(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate))
                         .setRemoveVideo(true)
-                        .setEffects(Effects(audioChain(if (clip.muted) 0f else clip.volume), emptyList()))
+                        .setEffects(Effects(audioChain(clipGain(clip)), emptyList()))
                         .build(),
                 )
             }
@@ -202,6 +203,12 @@ class RenderGraph(
          * had to reconfigure its audio input mid-sequence, and with a 0.1 s clip that failed
          * ("AudioGraphInput reconfiguration", issue #66). Sonic is inactive when already 48 kHz.
          */
+        /**
+         * The one rule for a clip's loudness, used by the preview (full) and the export (audio):
+         * muted is silence, otherwise its volume (issue #35).
+         */
+        fun clipGain(clip: Clip): Float = if (clip.muted) 0f else clip.volume
+
         fun audioChain(volume: Float): List<AudioProcessor> =
             listOf(gain(volume), SonicAudioProcessor().apply { setOutputSampleRateHz(MIX_SAMPLE_RATE) })
 

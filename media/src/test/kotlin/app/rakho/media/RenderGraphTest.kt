@@ -219,6 +219,29 @@ class RenderGraphTest {
         assertThat(five.getMixingCoefficient(2, 0)).isWithin(1e-4f).of(0.7071f) // centre at -3 dB
     }
 
+    /** The stereo gain an item's first audio processor applies to a stereo input. */
+    private fun gainOf(item: androidx.media3.transformer.EditedMediaItem): Float {
+        val mix = item.effects.audioProcessors.first() as androidx.media3.common.audio.ChannelMixingAudioProcessor
+        val matrices = androidx.media3.common.audio.ChannelMixingAudioProcessor::class.java.getDeclaredField("matrixByInputChannelCount")
+            .apply { isAccessible = true }.get(mix) as android.util.SparseArray<*>
+        return (matrices.get(2) as androidx.media3.common.audio.ChannelMixingMatrix).getMixingCoefficient(0, 0)
+    }
+
+    @Test
+    fun `preview and export apply the same mute and volume to each clip (issue 35)`() {
+        val ids = base.clips.map { it.id }
+        var t = (editor.setVolume(base, ids[0], 1.5f, muted = false) as EditResult.Applied).timeline
+        t = (editor.setVolume(t, ids[1], 0.8f, muted = true) as EditResult.Applied).timeline
+        val preview = graph.full(t, profile).sequences[0].editedMediaItems
+        val export = graph.audio(t).sequences[0].editedMediaItems
+        for (items in listOf(preview, export)) {
+            assertThat(gainOf(items[0])).isEqualTo(1.5f)
+            assertThat(gainOf(items[1])).isEqualTo(0f)
+            assertThat(gainOf(items[2])).isEqualTo(1f)
+        }
+        assertThat(RenderGraph.clipGain(t.clips[1])).isEqualTo(0f)
+    }
+
     @Test
     fun `a muted clip still reaches the mixer in the mixer's format, silent`() {
         assertThat(outputOf(RenderGraph.audioChain(0f), 44_100, 6)).isEqualTo(48_000 to 2)
