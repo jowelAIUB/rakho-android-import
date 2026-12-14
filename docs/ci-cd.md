@@ -2,6 +2,8 @@
 
 Everything below runs on GitHub Actions. Every action is pinned to a full commit SHA, and Dependabot proposes updates weekly. Release signing keys never reach pull-request jobs.
 
+**When CI runs.** On every pull request and on every push to `main`. Branch pushes are checked through their pull request only: running both doubled the emulator jobs for each commit and queued `main` behind them. To check a branch that has no pull request yet, run **CI** on it from the Actions tab.
+
 ## Test layers
 
 | Layer | Job | What it proves | Gate |
@@ -45,13 +47,13 @@ Two lessons now apply to every emulator job:
 
 ## Code scanning
 
-CodeQL, the lint SARIF upload and dependency review need a public repository, or GitHub Code Security on a private one. Dependency review also needs **Settings → Advanced Security → Dependency graph** turned on, or it fails with `Forbidden`. For a private repository with Code Security, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then they are skipped. Lint still fails the build on any error.
+CodeQL, the lint SARIF upload and dependency review need a public repository, or GitHub Code Security on a private one. Dependency review also needs **Settings → Advanced Security → Dependency graph** turned on. While it is off, the job checks for it, skips the review and shows a warning on the run page instead of failing every pull request with `Forbidden`. For a private repository with Code Security, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then they are skipped. Lint still fails the build on any error.
 
 ## Branch protection
 
 `main` must only change through pull requests whose checks all passed. A repository admin applies this once, and again after any CI matrix change (for example a new emulator API level):
 
-1. **Settings → Advanced Security → Dependency graph**: turn it on. Without it, `Dependency review` fails with `Forbidden`.
+1. **Settings → Advanced Security → Dependency graph**: turn it on. Until then `Dependency review` only warns, and `protect_main.sh --with-dependency-review` refuses to make it a required check.
 2. Preview the rule, then apply it:
 
    ```bash

@@ -31,7 +31,15 @@ for run in $(gh api "repos/$repo/actions/runs?head_sha=$sha&per_page=50" \
     [ -n "$name" ] && checks+=("$name")
   done < <(gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" --jq '.jobs[] | select(.conclusion == "success") | .name')
 done
-if [ "$dependency_review" = true ]; then checks+=("Dependency review"); fi
+if [ "$dependency_review" = true ]; then
+  # With the graph off, CI skips the review with a warning; requiring it then would be a
+  # check that always passes.
+  if ! gh api "repos/$repo/dependency-graph/sbom" --jq .sbom.spdxVersion > /dev/null 2>&1; then
+    echo "The dependency graph is off for $repo: turn it on under Settings > Advanced Security > Dependency graph first." >&2
+    exit 1
+  fi
+  checks+=("Dependency review")
+fi
 if [ ${#checks[@]} -eq 0 ]; then
   echo "main ($sha) has no green CI or CodeQL run yet; wait for one and run this again." >&2
   exit 1

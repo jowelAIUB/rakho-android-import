@@ -1,14 +1,21 @@
 name: Emulator host
-description: Frees disk space and enables KVM so the Android emulator can boot with acceleration.
+description: Frees disk space when short and enables KVM so the Android emulator can boot with acceleration.
 runs:
   using: composite
   steps:
-    # Hosted runners start with ~5 GB free; an API 36 image needs ~7.4 GB for userdata alone.
-    # Remove large preinstalled toolchains these jobs never use.
-    - name: Free disk space
+    # An emulator job needs about 15 GB (the 6 GB userdata disk, the system image, Gradle and
+    # the fixtures). ubuntu-24.04 images from 2026 start with 85 GB free, where deleting
+    # toolchains took 70-100 s of every emulator job for nothing. Clean up only when space is short.
+    - name: Free disk space if needed
       shell: bash
       run: |
         df -h / | tail -1
+        free_gb=$(df --output=avail -BG / | tail -1 | tr -dc '0-9')
+        if [ "$free_gb" -ge 25 ]; then
+          echo "${free_gb} GB free: no cleanup needed"
+          exit 0
+        fi
+        echo "Only ${free_gb} GB free: removing preinstalled toolchains these jobs never use"
         sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /usr/share/swift /usr/local/share/powershell \
           /usr/local/lib/android/sdk/ndk /opt/hostedtoolcache/CodeQL /opt/hostedtoolcache/go /opt/hostedtoolcache/PyPy \
           /usr/local/share/chromium /usr/local/lib/node_modules /opt/microsoft || true

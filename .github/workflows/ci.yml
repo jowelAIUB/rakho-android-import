@@ -13,8 +13,12 @@ name: CI
 
 on:
   pull_request:
+  # Branches are checked through their pull request. Pushing them as well ran every job twice
+  # per commit (the push and pull_request runs never cancel each other), which doubled the
+  # emulator minutes and queued main's run behind them. Run a branch without a pull request
+  # from the Actions tab (workflow_dispatch).
   push:
-    branches: [main, "claude/**"]
+    branches: [main]
   workflow_dispatch:
 
 concurrency:
@@ -352,8 +356,30 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+      # The review API answers 403 Forbidden while Settings > Advanced Security > Dependency
+      # graph is off, which failed every pull request whatever it changed. Probe it: review when
+      # the graph is on, otherwise say so on the run page. protect_main.sh refuses to require
+      # this check until the graph is on, so it never becomes a gate that passes vacuously.
+      - name: Is the dependency graph on?
+        id: graph
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE...$HEAD" > /dev/null 2> probe.err; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          elif grep -q 'HTTP 403' probe.err; then
+            echo "::warning title=Dependency review skipped::The dependency graph is off (HTTP 403). Turn it on under Settings > Advanced Security > Dependency graph; see docs/ci-cd.md."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            cat probe.err >&2
+            exit 1
+          fi
+      - if: steps.graph.outputs.enabled == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: steps.graph.outputs.enabled == 'true'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           fail-on-severity: moderate
           comment-summary-in-pr: on-failure
