@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
+import app.rakho.ui.importer.SharedClips
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -32,7 +33,9 @@ class MainActivity : ComponentActivity() {
         val bangla = resources.configuration.locales[0].language == "bn"
         setContent {
             RakhoTheme(bangla = bangla) {
-                RakhoNavHost(graph = graph, startJob = openJob, onLanguageChanged = { recreate() })
+                RakhoNavHost(graph = graph, startJob = openJob, onLanguageChanged = { recreate() },
+                    // Only on first creation: a recreated activity (rotation, language) must not add them again.
+                    shared = if (savedInstanceState == null) SharedClips.urisFrom(intent) else emptyList())
             }
         }
     }

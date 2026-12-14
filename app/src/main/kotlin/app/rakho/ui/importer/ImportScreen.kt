@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.net.toUri
 import androidx.compose.ui.platform.LocalContext
@@ -47,9 +48,22 @@ import app.rakho.ui.formatClock
 import app.rakho.ui.theme.Rakho
 
 @Composable
-fun ImportScreen(graph: AppGraph, onBack: () -> Unit, onCreated: (String) -> Unit) {
+fun ImportScreen(
+    graph: AppGraph,
+    onBack: () -> Unit,
+    onCreated: (String) -> Unit,
+    /** Videos shared to Rakho from another app, added once (issue #103). */
+    shared: List<android.net.Uri> = emptyList(),
+    onSharedTaken: () -> Unit = {},
+) {
     val vm: ImportViewModel = viewModel { ImportViewModel(graph, createSavedStateHandle()) }
     val s by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(shared) {
+        if (shared.isNotEmpty()) {
+            vm.addShared(shared)
+            onSharedTaken()
+        }
+    }
     // The system photo picker: no storage permission, user-selected items only.
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_CLIPS)) { uris -> vm.add(uris) }
     val pick = { picker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) }
@@ -90,6 +104,7 @@ fun ImportScreen(graph: AppGraph, onBack: () -> Unit, onCreated: (String) -> Uni
         }
         Text(pluralStringResource(R.plurals.import_count, s.clips.size, s.clips.size, formatClock(s.durationUs)), color = Rakho.Muted)
         if (s.unreadable > 0) Text(stringResource(R.string.import_unreadable), color = Rakho.Warning)
+        if (s.noSpace) Text(stringResource(R.string.import_no_space), color = Rakho.Warning)
         LazyColumn(Modifier.weight(1f)) {
             itemsIndexed(s.clips, key = { i, c -> "$i-${c.uri}" }) { i, c ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {

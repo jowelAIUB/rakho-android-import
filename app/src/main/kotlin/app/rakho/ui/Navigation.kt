@@ -17,6 +17,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.core.net.toUri
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -71,12 +75,20 @@ private val tabs = listOf(
 )
 
 @Composable
-fun RakhoNavHost(graph: AppGraph, startJob: String?, onLanguageChanged: () -> Unit) {
+fun RakhoNavHost(graph: AppGraph, startJob: String?, onLanguageChanged: () -> Unit, shared: List<android.net.Uri> = emptyList()) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     val start = if (graph.preferences.onboarded) Routes.STUDIO else Routes.WELCOME
     LaunchedEffect(startJob) { if (startJob != null && graph.preferences.onboarded) nav.navigate(Routes.job(startJob)) }
+    // Videos shared from another app open straight into a new project's clip list (issue #103).
+    var pendingShare by rememberSaveable { mutableStateOf(shared.map { it.toString() }) }
+    LaunchedEffect(Unit) {
+        if (pendingShare.isNotEmpty()) {
+            graph.preferences.onboarded = true
+            nav.navigate(Routes.IMPORT) { popUpTo(start) { inclusive = start == Routes.WELCOME } }
+        }
+    }
 
     Scaffold(
         containerColor = Rakho.Canvas,
@@ -114,7 +126,8 @@ fun RakhoNavHost(graph: AppGraph, startJob: String?, onLanguageChanged: () -> Un
             composable(Routes.EXPORTS) { ExportsScreen(graph, onOpen = { nav.navigate(Routes.job(it)) }) }
             composable(Routes.SETTINGS) { SettingsScreen(graph, onLanguageChanged) }
             composable(Routes.IMPORT) {
-                ImportScreen(graph, onBack = { nav.popBackStack() }, onCreated = { id ->
+                ImportScreen(graph, shared = pendingShare.map { it.toUri() }, onSharedTaken = { pendingShare = emptyList() },
+                    onBack = { if (!nav.popBackStack()) nav.navigate(Routes.STUDIO) }, onCreated = { id ->
                     nav.navigate(Routes.editor(id)) { popUpTo(Routes.IMPORT) { inclusive = true } }
                 })
             }

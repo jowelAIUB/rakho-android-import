@@ -28,6 +28,7 @@
     <string name="import_default_name">New project</string>
     <string name="import_add">Add clips</string>
     <string name="import_start">Start editing</string>
+    <string name="import_no_space">A shared video wasn\'t added: copying it would leave your phone almost full.</string>
     <string name="import_unreadable">This clip could not be read and was not added.</string>
     <string name="move_earlier">Move earlier</string>
     <string name="move_later">Move later</string>

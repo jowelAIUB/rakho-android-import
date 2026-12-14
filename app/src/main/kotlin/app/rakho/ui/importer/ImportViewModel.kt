@@ -33,6 +33,8 @@ data class ImportState(
     val aspect: Aspect = Aspect.PORTRAIT_9_16,
     val creating: Boolean = false,
     val failed: Boolean = false,
+    /** A shared video wasn't copied: it would have left the phone nearly full (issue #103). */
+    val noSpace: Boolean = false,
 ) {
     val durationUs: Long get() = clips.sumOf { it.info.durationUs }
 }
@@ -64,6 +66,26 @@ class ImportViewModel(private val graph: AppGraph, private val handle: SavedStat
             }
             _state.update { it.copy(clips = it.clips + added, unreadable = it.unreadable + bad, probing = false) }
             save()
+        }
+    }
+
+    /**
+     * Videos shared to Rakho from another app (issue #103): each is copied into Rakho's storage,
+     * then added like a picked clip. A copy that would fill the phone, or a file that can't be
+     * read, is counted and skipped.
+     */
+    fun addShared(uris: List<Uri>, store: SharedClipStore = SharedClipStore(graph.appContext)) {
+        if (uris.isEmpty()) return
+        _state.update { it.copy(probing = true) }
+        viewModelScope.launch {
+            val results = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { uris.map(store::copy) }
+            val copied = results.filterIsInstance<SharedClipStore.Result.Copied>().map { it.uri }
+            _state.update {
+                it.copy(probing = copied.isNotEmpty(), unreadable = it.unreadable + results.count { r -> r == SharedClipStore.Result.Unreadable },
+                    noSpace = it.noSpace || results.any { r -> r == SharedClipStore.Result.NoSpace })
+            }
+            // Rakho owns the copies: no grant to take.
+            add(copied, persist = false)
         }
     }
 

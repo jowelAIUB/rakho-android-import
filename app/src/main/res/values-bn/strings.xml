@@ -19,6 +19,7 @@
     <string name="import_default_name">নতুন প্রজেক্ট</string>
     <string name="import_add">ক্লিপ যোগ করুন</string>
     <string name="import_start">সম্পাদনা শুরু করুন</string>
+    <string name="import_no_space">শেয়ার করা একটি ভিডিও যোগ হয়নি: কপি করলে ফোনের জায়গা প্রায় শেষ হয়ে যেত।</string>
     <string name="import_unreadable">এই ক্লিপটি পড়া যায়নি, তাই যোগ হয়নি।</string>
     <string name="move_earlier">আগে সরান</string>
     <string name="move_later">পরে সরান</string>
