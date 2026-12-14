@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -54,16 +55,23 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import app.rakho.R
+import app.rakho.domain.layout.CaptionTiming
 import app.rakho.domain.layout.Filmstrip
 import app.rakho.domain.layout.Reorder
 import app.rakho.domain.layout.Tile
 import app.rakho.domain.layout.TimelineScale
+import app.rakho.domain.model.Caption
+import app.rakho.domain.model.CaptionId
 import app.rakho.domain.model.SourceId
+import app.rakho.domain.time.FrameRange
 import app.rakho.domain.model.Timeline
 import app.rakho.domain.time.formatTimecode
 import app.rakho.ui.theme.Rakho
+import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 /**
  * The editor's timeline (issue #36): each clip as a filmstrip of its own frames, captions and
@@ -90,6 +98,10 @@ internal fun EditorTimeline(
     onAddMusic: () -> Unit = {},
     /** Moves the clip at the first index to the second (issue #70). */
     onMove: (Int, Int) -> Unit = { _, _ -> },
+    /** The caption selected on the timeline, with handles to resize it (issue #71). */
+    selectedCaption: CaptionId? = null,
+    onSelectCaption: (CaptionId) -> Unit = {},
+    onRetimeCaption: (CaptionId, FrameRange) -> Unit = { _, _ -> },
 ) {
     val scale = TimelineScale(DP_PER_FRAME)
     val density = LocalDensity.current
@@ -183,14 +195,10 @@ internal fun EditorTimeline(
             val total = scale.offsetOf(timeline.durationFrames).dp
             Row {
                 Spacer(Modifier.width(half))
-                Box(Modifier.width(total).height(ROW_HEIGHT).clickable(onClick = onCaptions)
+                Box(Modifier.width(total).height(CAPTION_ROW_HEIGHT).clickable(onClick = onCaptions)
                     .semantics { contentDescription = "captions" }.testTag("timeline_captions")) {
-                    for (cap in timeline.captions) {
-                        Box(Modifier.offset(x = scale.offsetOf(cap.range.start).dp).width(scale.offsetOf(cap.range.length).dp.coerceAtLeast(16.dp))
-                            .fillMaxHeight().background(Rakho.Caption.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
-                            contentAlignment = Alignment.CenterStart) {
-                            Text(cap.text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                        }
+                    timeline.captions.forEachIndexed { i, cap ->
+                        CaptionBlock(cap, i, cap.id == selectedCaption, timeline, { onSelectCaption(cap.id) }, { onRetimeCaption(cap.id, it) })
                     }
                 }
                 Spacer(Modifier.width(half))
@@ -310,6 +318,81 @@ private fun ClipStrip(
     }
 }
 
+/**
+ * One caption on the timeline (issue #71). Tap selects it. Long-press and drag slides it; once
+ * selected, its edge handles drag its start and end. The block follows the finger and the edit is
+ * committed once, on release. TalkBack gets the same moves as actions, half a second at a time.
+ */
+@Composable
+private fun CaptionBlock(cap: Caption, index: Int, selected: Boolean, timeline: Timeline, onSelect: () -> Unit, onRetime: (FrameRange) -> Unit) {
+    val density = LocalDensity.current.density
+    val duration = timeline.durationFrames
+    var preview by remember(cap.range, duration) { mutableStateOf(cap.range) }
+    val latest by rememberUpdatedState(onRetime)
+    val step = timeline.rate.numerator.toLong() / timeline.rate.denominator / 2
+    val earlier = stringResource(R.string.move_earlier)
+    val later = stringResource(R.string.move_later)
+    val longer = stringResource(R.string.caption_longer)
+    val shorter = stringResource(R.string.caption_shorter)
+    val description = stringResource(R.string.caption_block, cap.text,
+        formatTimecode(cap.range.start, timeline.rate), formatTimecode(cap.range.end, timeline.rate))
+    val shape = RoundedCornerShape(6.dp)
+    fun frames(dxDp: Float): Long = (dxDp / DP_PER_FRAME).roundToLong()
+    Box(
+        Modifier.offset { IntOffset(((preview.start * DP_PER_FRAME) * density).roundToInt(), 0) }
+            .width((preview.length * DP_PER_FRAME).dp).fillMaxHeight()
+            .zIndex(if (selected) 1f else 0f)
+            .background(Rakho.Caption.copy(alpha = if (selected) 0.55f else 0.3f), shape)
+            .then(if (selected) Modifier.border(2.dp, Rakho.Caption, shape) else Modifier)
+            .pointerInput(cap.range, duration) {
+                var dx = 0f
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { dx = 0f },
+                    onDrag = { change, amount -> change.consume(); dx += amount.x / density; preview = CaptionTiming.move(cap.range, frames(dx), duration) },
+                    onDragEnd = { latest(preview) },
+                    onDragCancel = { preview = cap.range },
+                )
+            }
+            .clickable(onClick = onSelect)
+            .semantics {
+                contentDescription = description
+                this.selected = selected
+                customActions = listOf(
+                    CustomAccessibilityAction(earlier) { latest(CaptionTiming.move(cap.range, -step, duration)); true },
+                    CustomAccessibilityAction(later) { latest(CaptionTiming.move(cap.range, step, duration)); true },
+                    CustomAccessibilityAction(longer) { latest(CaptionTiming.moveEnd(cap.range, step, duration)); true },
+                    CustomAccessibilityAction(shorter) { latest(CaptionTiming.moveEnd(cap.range, -step, duration)); true },
+                )
+            }
+            .testTag("caption_$index"),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(cap.text, style = MaterialTheme.typography.labelSmall, maxLines = 1, modifier = Modifier.padding(horizontal = HANDLE + 2.dp))
+        if (selected) {
+            for (start in listOf(true, false)) {
+                Box(
+                    Modifier.align(if (start) Alignment.CenterStart else Alignment.CenterEnd).width(HANDLE).fillMaxHeight()
+                        .background(Rakho.Caption, shape)
+                        .pointerInput(cap.range, duration, start) {
+                            var dx = 0f
+                            detectHorizontalDragGestures(
+                                onDragStart = { dx = 0f },
+                                onHorizontalDrag = { change, amount ->
+                                    change.consume()
+                                    dx += amount / density
+                                    preview = if (start) CaptionTiming.moveStart(cap.range, frames(dx)) else CaptionTiming.moveEnd(cap.range, frames(dx), duration)
+                                },
+                                onDragEnd = { latest(preview) },
+                                onDragCancel = { preview = cap.range },
+                            )
+                        }
+                        .testTag(if (start) "caption_start" else "caption_end"),
+                )
+            }
+        }
+    }
+}
+
 /** What a clip's speaker badge shows. */
 private enum class Sound { ON, MUTED, NONE }
 
@@ -318,3 +401,5 @@ private const val DP_PER_FRAME = 1f
 private const val TILE_DP = 40f
 private val CLIP_HEIGHT = 64.dp
 private val ROW_HEIGHT = 28.dp
+private val CAPTION_ROW_HEIGHT = 40.dp
+private val HANDLE = 14.dp

@@ -39,7 +39,6 @@
     <string name="tool_split">ভাগ</string>
     <string name="tool_trim">ছাঁটাই</string>
     <string name="tool_delete">ক্লিপ মুছুন</string>
-    <string name="tool_captions">ক্যাপশন</string>
     <string name="tool_looks">লুক</string>
     <string name="tool_canvas">ক্যানভাস</string>
     <string name="tool_volume">ভলিউম</string>
@@ -51,6 +50,19 @@
     <string name="timeline_hint">এডিট করতে একটি ক্লিপে ট্যাপ করুন</string>
     <string name="split_hint">ভাগ করতে প্লেহেড ক্লিপের ভেতরে আনুন।</string>
     <string name="done_moved">ক্লিপ সরানো হয়েছে</string>
+    <string name="tool_text">টেক্সট</string>
+    <string name="caption_edit">টেক্সট এডিট</string>
+    <string name="caption_delete">ক্যাপশন মুছুন</string>
+    <string name="caption_hint">ক্যাপশন লিখুন</string>
+    <string name="caption_move_up">উপরে সরান</string>
+    <string name="caption_move_down">নিচে সরান</string>
+    <string name="caption_longer">লম্বা করুন</string>
+    <string name="caption_shorter">ছোট করুন</string>
+    <string name="caption_block">ক্যাপশন: %1$s, %2$s থেকে %3$s</string>
+    <string name="done_caption_added">ক্যাপশন যোগ হয়েছে</string>
+    <string name="done_caption_edited">ক্যাপশন বদলানো হয়েছে</string>
+    <string name="done_caption_timed">ক্যাপশনের সময় বদলানো হয়েছে</string>
+    <string name="done_caption_deleted">ক্যাপশন মুছে ফেলা হয়েছে</string>
     <string name="done_split">ক্লিপ ভাগ করা হয়েছে</string>
     <string name="done_deleted">ক্লিপ মুছে ফেলা হয়েছে</string>
     <string name="done_muted">ক্লিপ মিউট করা হয়েছে</string>
@@ -79,9 +91,6 @@
     <string name="trimmed_notice">ক্লিপ ছাঁটাই হয়ে %s হয়েছে</string>
     <string name="apply">প্রয়োগ</string>
     <string name="cancel">বাতিল</string>
-    <string name="caption_add">প্লেহেডে ক্যাপশন যোগ করুন</string>
-    <string name="caption_text">ক্যাপশনের লেখা</string>
-    <string name="caption_seconds">কত সেকেন্ড দেখাবে</string>
     <string name="music_remove">গান সরান</string>
     <string name="music_volume">গানের ভলিউম</string>
     <string name="clip_volume">ক্লিপের ভলিউম</string>

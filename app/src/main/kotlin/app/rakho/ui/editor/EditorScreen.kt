@@ -83,7 +83,7 @@ import app.rakho.ui.ValueSlider
 import app.rakho.ui.formatBytes
 import app.rakho.ui.theme.Rakho
 
-internal enum class Tool { TRIM, VOLUME, MUSIC, CAPTIONS, LOOKS, CANVAS, EXPORT }
+internal enum class Tool { TRIM, VOLUME, MUSIC, LOOKS, CANVAS, EXPORT }
 
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
@@ -132,6 +132,7 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
             Box(Modifier.aspectRatio(aspect.widthRatio.toFloat() / aspect.heightRatio, matchHeightConstraintsFirst = true)
                 .background(Rakho.Surface, RoundedCornerShape(16.dp))) {
                 PlayerSurface(vm.player, Modifier.fillMaxSize())
+                s.editing?.let { edit -> CaptionEditor(edit, onDone = vm::finishCaption, onCancel = vm::cancelCaption) }
                 if (s.previewUnavailable) {
                     Text(stringResource(R.string.preview_unavailable), color = Rakho.Muted,
                         modifier = Modifier.align(Alignment.Center).padding(16.dp))
@@ -148,9 +149,10 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
             IconButton({ vm.step(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.frame_forward)) }
         }
         EditorTimeline(t, s.playhead, s.selected, s.missingSources, vm.thumbnails::get,
-            onScrub = vm::seek, onSelect = vm::select, onCaptions = { tool = Tool.CAPTIONS }, onMusic = { tool = Tool.MUSIC },
+            onScrub = vm::seek, onSelect = vm::select, onCaptions = vm::startCaption, onMusic = { tool = Tool.MUSIC },
             noAudio = s.sources.filterValues { !it.hasAudio }.keys, onAddMusic = { musicPicker.launch(arrayOf("audio/*")) },
-            onMove = vm::moveClip)
+            onMove = vm::moveClip, selectedCaption = s.selectedCaption, onSelectCaption = vm::selectCaption,
+            onRetimeCaption = vm::retimeCaption)
 
         s.effects?.let { e ->
             val n = e.trimmedCaptions.size + e.removedCaptions.size + e.shiftedCaptions.size
@@ -189,7 +191,6 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
                     }
                     Tool.MUSIC -> MusicSheet(s.timeline.music?.gain, onAdd = { tool = null; musicPicker.launch(arrayOf("audio/*")) },
                         onGain = vm::setMusicGain, onRemove = { tool = null; vm.removeMusic() })
-                    Tool.CAPTIONS -> CaptionSheet(s, vm)
                     Tool.LOOKS -> LookSheet(s, vm) { tool = null }
                     Tool.CANVAS -> CanvasSheet(s, vm)
                     Tool.EXPORT -> {
@@ -221,6 +222,15 @@ private fun ToolButton(label: String, enabled: Boolean = true, onClick: () -> Un
 @Composable
 private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit, vm: EditorViewModel) {
     val clip = s.selected?.let { s.timeline.clips.getOrNull(it) }
+    val caption = s.selectedCaption?.let { id -> s.timeline.captions.firstOrNull { it.id == id } }
+    if (caption != null) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ToolButton(stringResource(R.string.caption_edit)) { vm.editCaption() }
+            ToolButton(stringResource(R.string.caption_delete)) { vm.deleteCaption() }
+            ToolButton(stringResource(R.string.tool_done)) { vm.selectCaption(null) }
+        }
+        return
+    }
     if (clip == null && s.timeline.clips.isNotEmpty()) {
         Text(stringResource(R.string.timeline_hint), style = MaterialTheme.typography.labelMedium, color = Rakho.Muted,
             modifier = Modifier.padding(horizontal = 16.dp))
@@ -243,7 +253,7 @@ private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit,
             ToolButton(stringResource(R.string.tool_done)) { vm.select(null) }
         } else {
             ToolButton(stringResource(R.string.music_title)) { open(Tool.MUSIC) }
-            ToolButton(stringResource(R.string.tool_captions)) { open(Tool.CAPTIONS) }
+            ToolButton(stringResource(R.string.tool_text), enabled = s.timeline.clips.isNotEmpty()) { vm.startCaption() }
             ToolButton(stringResource(R.string.tool_looks), enabled = s.timeline.clips.isNotEmpty()) { open(Tool.LOOKS) }
             ToolButton(stringResource(R.string.tool_canvas)) { open(Tool.CANVAS) }
         }
@@ -256,6 +266,10 @@ internal fun DoneNotice(done: EditDone?, percent: Int, host: SnackbarHostState, 
     val message = done?.let {
         when (it) {
             EditDone.MOVED -> stringResource(R.string.done_moved)
+            EditDone.CAPTION_ADDED -> stringResource(R.string.done_caption_added)
+            EditDone.CAPTION_EDITED -> stringResource(R.string.done_caption_edited)
+            EditDone.CAPTION_TIMED -> stringResource(R.string.done_caption_timed)
+            EditDone.CAPTION_DELETED -> stringResource(R.string.done_caption_deleted)
             EditDone.SPLIT -> stringResource(R.string.done_split)
             EditDone.DELETED -> stringResource(R.string.done_deleted)
             EditDone.MUTED -> stringResource(R.string.done_muted)
@@ -272,27 +286,6 @@ internal fun DoneNotice(done: EditDone?, percent: Int, host: SnackbarHostState, 
         val result = host.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Short)
         if (result == SnackbarResult.ActionPerformed) onUndo() else onDismiss()
     }
-}
-
-/** Screens 09–10: Bangla and mixed-script captions at the playhead. */
-@Composable
-private fun CaptionSheet(s: EditorState, vm: EditorViewModel) {
-    var text by rememberSaveable { mutableStateOf("") }
-    var seconds by rememberSaveable { mutableStateOf("3") }
-    Text(stringResource(R.string.tool_captions), style = MaterialTheme.typography.titleLarge)
-    s.timeline.captions.forEachIndexed { i, c ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("${formatTimecode(c.range.start, s.timeline.rate)}  ${c.text}", Modifier.weight(1f).clickable { vm.seek(c.range.start) })
-            TextButton({ vm.removeCaption(i) }) { Text(stringResource(R.string.remove), color = Rakho.Warning) }
-        }
-    }
-    OutlinedTextField(text, { text = it }, label = { Text(stringResource(R.string.caption_text)) }, minLines = 2, modifier = Modifier.fillMaxWidth())
-    OutlinedTextField(seconds, { seconds = it.filter { ch -> ch.isDigit() || ch == '.' } }, label = { Text(stringResource(R.string.caption_seconds)) },
-        singleLine = true, modifier = Modifier.fillMaxWidth())
-    PrimaryButton(stringResource(R.string.caption_add), {
-        vm.addCaption(text, seconds.toFloatOrNull() ?: 3f)
-        text = ""
-    }, enabled = text.isNotBlank())
 }
 
 /** Screen 08: only looks that both the preview and export pipelines render are offered. */

@@ -2,6 +2,7 @@ package app.rakho.domain.layout
 
 import com.google.common.truth.Truth.assertThat
 import org.junit.Assert.assertThrows
+import app.rakho.domain.time.FrameRange
 import org.junit.Test
 
 class TimelineLayoutTest {
@@ -69,5 +70,36 @@ class TimelineLayoutTest {
         // Clip 3 held over position 1: clips 1 and 2 slide right.
         assertThat((0..3).map { Reorder.shift(it, 3, 1, 40f) }).containsExactly(0f, 40f, 40f, 0f).inOrder()
         assertThat((0..2).map { Reorder.shift(it, 1, 1, 40f) }).containsExactly(0f, 0f, 0f).inOrder()
+    }
+
+    @Test
+    fun `a caption slides whole and stays inside the timeline`() {
+        val r = FrameRange(30, 90)
+        assertThat(CaptionTiming.move(r, 15, 300)).isEqualTo(FrameRange(45, 105))
+        assertThat(CaptionTiming.move(r, -100, 300)).isEqualTo(FrameRange(0, 60))
+        assertThat(CaptionTiming.move(r, 1_000, 300)).isEqualTo(FrameRange(240, 300))
+        // Longer than the timeline (it shrank under it): clamped to the end.
+        assertThat(CaptionTiming.move(FrameRange(0, 90), 5, 60)).isEqualTo(FrameRange(0, 60))
+    }
+
+    @Test
+    fun `edges resize without crossing or leaving the timeline`() {
+        val r = FrameRange(30, 90)
+        assertThat(CaptionTiming.moveStart(r, -10)).isEqualTo(FrameRange(20, 90))
+        assertThat(CaptionTiming.moveStart(r, -100)).isEqualTo(FrameRange(0, 90))
+        assertThat(CaptionTiming.moveStart(r, 100)).isEqualTo(FrameRange(80, 90))
+        assertThat(CaptionTiming.moveStart(FrameRange(0, 5), 3)).isEqualTo(FrameRange(0, 5))
+        assertThat(CaptionTiming.moveEnd(r, 30, 300)).isEqualTo(FrameRange(30, 120))
+        assertThat(CaptionTiming.moveEnd(r, -100, 300)).isEqualTo(FrameRange(30, 40))
+        assertThat(CaptionTiming.moveEnd(r, 1_000, 300)).isEqualTo(FrameRange(30, 300))
+        assertThat(CaptionTiming.moveEnd(FrameRange(295, 298), -10, 300)).isEqualTo(FrameRange(295, 300))
+    }
+
+    @Test
+    fun `a new caption starts at the playhead and fits in the timeline`() {
+        assertThat(CaptionTiming.at(30, 90, 300)).isEqualTo(FrameRange(30, 120))
+        assertThat(CaptionTiming.at(280, 90, 300)).isEqualTo(FrameRange(210, 300))
+        assertThat(CaptionTiming.at(0, 90, 40)).isEqualTo(FrameRange(0, 40))
+        assertThat(CaptionTiming.at(0, 90, 0)).isNull()
     }
 }

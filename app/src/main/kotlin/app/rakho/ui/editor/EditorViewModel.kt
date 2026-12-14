@@ -19,6 +19,8 @@ import app.rakho.domain.edit.EditResult
 import app.rakho.domain.edit.IdGenerator
 import app.rakho.domain.edit.TimelineEditor
 import app.rakho.domain.model.Canvas
+import app.rakho.domain.model.CaptionId
+import app.rakho.domain.layout.CaptionTiming
 import app.rakho.domain.model.CaptionStyle
 import app.rakho.domain.model.ClipId
 import app.rakho.domain.model.Look
@@ -70,10 +72,17 @@ data class EditorState(
     val done: EditDone? = null,
     /** The volume in the [done] message, as a percentage, for VOLUME and MUSIC_VOLUME. */
     val donePercent: Int = 0,
+    /** The caption tapped on the timeline, whose tools are showing (issue #71). */
+    val selectedCaption: CaptionId? = null,
+    /** The caption being typed on the preview: a new one, or an existing one's text and place. */
+    val editing: CaptionEdit? = null,
 )
 
+/** A caption open for typing on the preview. [id] is null for a new caption. */
+data class CaptionEdit(val id: CaptionId?, val text: String, val verticalPosition: Float)
+
 /** Clip edits confirmed with a short message and Undo. */
-enum class EditDone { MOVED, SPLIT, DELETED, MUTED, UNMUTED, VOLUME, MUSIC_ADDED, MUSIC_REMOVED, MUSIC_VOLUME }
+enum class EditDone { CAPTION_ADDED, CAPTION_EDITED, CAPTION_TIMED, CAPTION_DELETED, MOVED, SPLIT, DELETED, MUTED, UNMUTED, VOLUME, MUSIC_ADDED, MUSIC_REMOVED, MUSIC_VOLUME }
 
 /**
  * Screens 05–12. Every committed edit is saved as a new revision before "Saved locally"
@@ -173,7 +182,14 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
     fun step(frames: Long) = seek(_state.value.playhead + frames)
 
     /** Selects the clip at [index] for its tools, or clears the selection. The playhead stays put. */
-    fun select(index: Int?) = _state.update { it.copy(selected = index?.takeIf { i -> i in it.timeline.clips.indices }) }
+    fun select(index: Int?) = _state.update {
+        it.copy(selected = index?.takeIf { i -> i in it.timeline.clips.indices }, selectedCaption = null)
+    }
+
+    /** Selects a caption for its tools; clears any clip selection. */
+    fun selectCaption(id: CaptionId?) = _state.update {
+        it.copy(selectedCaption = id?.takeIf { c -> it.timeline.captions.any { cap -> cap.id == c } }, selected = null)
+    }
 
     /** The timeline's thumbnails: decoded one at a time off the main thread, bounded cache. */
     val thumbnails = ThumbnailCache(RetrieverFrameDecoder(graph.appContext) { uris[it] })
@@ -249,12 +265,62 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
     fun setLook(look: Look?, all: Boolean) =
         (selectedClip ?: _state.value.timeline.clips.firstOrNull()?.id)?.let { id -> apply("look") { editor.setLook(it, id, look, all || selectedClip == null) } }
     fun setCanvas(canvas: Canvas) = apply("canvas") { editor.setCanvas(it, canvas) }
-    fun addCaption(text: String, seconds: Float) = apply("caption") {
-        val start = _state.value.playhead
-        val end = (start + (seconds * it.rate.numerator / it.rate.denominator).toLong()).coerceAtMost(it.durationFrames)
-        editor.addCaption(it, FrameRange(start, end), text)
+    // ---- Captions on the preview (issue #71) ------------------------------------------------
+
+    /** Opens an empty caption on the preview, to be added at the playhead. */
+    fun startCaption() {
+        player.pause()
+        _state.update { it.copy(editing = CaptionEdit(null, "", CaptionStyle().verticalPosition), selected = null) }
     }
-    fun removeCaption(index: Int) = _state.value.timeline.captions.getOrNull(index)?.let { c -> apply("remove caption") { editor.removeCaption(it, c.id) } }
+
+    /** Opens the selected caption's text and place on the preview. */
+    fun editCaption() {
+        val c = selectedCaptionOrNull() ?: return
+        player.pause()
+        _state.update { it.copy(editing = CaptionEdit(c.id, c.text, c.style.verticalPosition)) }
+    }
+
+    fun cancelCaption() = _state.update { it.copy(editing = null) }
+
+    /**
+     * Saves the caption typed on the preview. A new one starts at the playhead for
+     * [NEW_CAPTION_SECONDS] (earlier near the end) and stays selected. Blank text saves nothing.
+     */
+    fun finishCaption(text: String, verticalPosition: Float) {
+        val edit = _state.value.editing ?: return
+        _state.update { it.copy(editing = null) }
+        if (text.isBlank()) return
+        val t = history.current
+        if (edit.id == null) {
+            val frames = NEW_CAPTION_SECONDS * t.rate.numerator / t.rate.denominator
+            val range = CaptionTiming.at(_state.value.playhead, frames, t.durationFrames) ?: return
+            val style = CaptionStyle(verticalPosition = verticalPosition)
+            if (apply("caption") { editor.addCaption(it, range, text, style) }) {
+                val added = history.current.captions.firstOrNull { it.id !in t.captions.map { c -> c.id } }?.id
+                _state.update { it.copy(selectedCaption = added, done = EditDone.CAPTION_ADDED) }
+            }
+        } else {
+            val c = t.captions.firstOrNull { it.id == edit.id } ?: return
+            if (c.text == text.trim() && c.style.verticalPosition == verticalPosition) return
+            if (apply("edit caption") { editor.updateCaption(it, c.id, c.range, text, c.style.copy(verticalPosition = verticalPosition)) }) {
+                _state.update { it.copy(done = EditDone.CAPTION_EDITED) }
+            }
+        }
+    }
+
+    /** Moves or resizes a caption on the timeline. */
+    fun retimeCaption(id: CaptionId, range: FrameRange) {
+        val c = history.current.captions.firstOrNull { it.id == id } ?: return
+        if (c.range == range) return
+        if (apply("caption timing") { editor.updateCaption(it, id, range, c.text, c.style) }) _state.update { it.copy(done = EditDone.CAPTION_TIMED) }
+    }
+
+    fun deleteCaption() {
+        val c = selectedCaptionOrNull() ?: return
+        if (apply("remove caption") { editor.removeCaption(it, c.id) }) _state.update { it.copy(selectedCaption = null, done = EditDone.CAPTION_DELETED) }
+    }
+
+    private fun selectedCaptionOrNull() = _state.value.selectedCaption?.let { id -> history.current.captions.firstOrNull { it.id == id } }
     fun styleCaptions(style: CaptionStyle) = apply("caption style") { editor.styleAllCaptions(it, style) }
     fun setMusicGain(gain: Float) {
         val m = _state.value.timeline.music ?: return
@@ -315,6 +381,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
         _state.update {
             it.copy(timeline = next.current, canUndo = next.canUndo, canRedo = next.canRedo, effects = effects, rejection = null,
                 selected = it.selected?.takeIf { i -> i in next.current.clips.indices },
+                selectedCaption = it.selectedCaption?.takeIf { id -> next.current.captions.any { c -> c.id == id } },
                 save = SaveStatus.SAVING, playhead = it.playhead.coerceAtMost((next.current.durationFrames - 1).coerceAtLeast(0)))
         }
         refreshPreview()
@@ -384,5 +451,6 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
 
     private companion object {
         const val TAG = "RakhoEditor"
+        const val NEW_CAPTION_SECONDS = 3L
     }
 }

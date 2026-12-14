@@ -50,7 +50,6 @@
     <string name="tool_split">Split</string>
     <string name="tool_trim">Trim</string>
     <string name="tool_delete">Delete clip</string>
-    <string name="tool_captions">Captions</string>
     <string name="tool_looks">Looks</string>
     <string name="tool_canvas">Canvas</string>
     <string name="tool_volume">Volume</string>
@@ -62,6 +61,19 @@
     <string name="timeline_hint">Tap a clip to edit it</string>
     <string name="split_hint">Move the playhead inside the clip to split it.</string>
     <string name="done_moved">Clip moved</string>
+    <string name="tool_text">Text</string>
+    <string name="caption_edit">Edit text</string>
+    <string name="caption_delete">Delete caption</string>
+    <string name="caption_hint">Type your caption</string>
+    <string name="caption_move_up">Move up</string>
+    <string name="caption_move_down">Move down</string>
+    <string name="caption_longer">Longer</string>
+    <string name="caption_shorter">Shorter</string>
+    <string name="caption_block">Caption: %1$s, %2$s to %3$s</string>
+    <string name="done_caption_added">Caption added</string>
+    <string name="done_caption_edited">Caption changed</string>
+    <string name="done_caption_timed">Caption timing changed</string>
+    <string name="done_caption_deleted">Caption deleted</string>
     <string name="done_split">Clip split</string>
     <string name="done_deleted">Clip deleted</string>
     <string name="done_muted">Clip muted</string>
@@ -90,9 +102,6 @@
     <string name="trimmed_notice">Clip trimmed to %s</string>
     <string name="apply">Apply</string>
     <string name="cancel">Cancel</string>
-    <string name="caption_add">Add caption at playhead</string>
-    <string name="caption_text">Caption text</string>
-    <string name="caption_seconds">Show for (seconds)</string>
     <string name="music_remove">Remove music</string>
     <string name="music_volume">Music volume</string>
     <string name="clip_volume">Clip volume</string>

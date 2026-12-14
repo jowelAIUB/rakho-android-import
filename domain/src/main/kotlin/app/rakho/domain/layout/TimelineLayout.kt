@@ -1,5 +1,6 @@
 package app.rakho.domain.layout
 
+import app.rakho.domain.time.FrameRange
 import kotlin.math.ceil
 import kotlin.math.floor
 
@@ -70,5 +71,37 @@ object Reorder {
         from < target && index in (from + 1)..target -> -draggedWidth
         target < from && index in target until from -> draggedWidth
         else -> 0f
+    }
+}
+
+/** Moving and resizing a caption on the timeline (issue #71). Results stay inside the timeline. */
+object CaptionTiming {
+    /** The shortest caption a drag or a "Shorter" step can make: a third of a second at 30 fps. */
+    const val MIN_FRAMES = 10L
+
+    /** The caption slid by [delta] frames, kept whole inside [0, duration). */
+    fun move(range: FrameRange, delta: Long, duration: Long): FrameRange {
+        val start = (range.start + delta).coerceIn(0, (duration - range.length).coerceAtLeast(0))
+        return FrameRange(start, (start + range.length).coerceAtMost(duration))
+    }
+
+    /** The caption's start moved by [delta] frames, never past its end minus [MIN_FRAMES] or before 0. */
+    fun moveStart(range: FrameRange, delta: Long): FrameRange {
+        val start = (range.start + delta).coerceIn(0, (range.end - MIN_FRAMES).coerceAtLeast(0))
+        return FrameRange(start, range.end)
+    }
+
+    /** The caption's end moved by [delta] frames, never before its start plus [MIN_FRAMES] or past [duration]. */
+    fun moveEnd(range: FrameRange, delta: Long, duration: Long): FrameRange {
+        val end = (range.end + delta).coerceIn(minOf(range.start + MIN_FRAMES, duration), duration)
+        return FrameRange(range.start, end)
+    }
+
+    /** A new caption at [playhead] lasting [frames], shortened to fit, or started earlier near the end. */
+    fun at(playhead: Long, frames: Long, duration: Long): FrameRange? {
+        if (duration <= 0) return null
+        val length = frames.coerceIn(1, duration)
+        val start = playhead.coerceIn(0, duration - length)
+        return FrameRange(start, start + length)
     }
 }
