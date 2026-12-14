@@ -169,6 +169,23 @@ class VerifierTest(unittest.TestCase):
         ffmpeg("-display_rotation", "180", "-i", str(self.ref), "-c", "copy", str(out))
         self.assertFailsWith(check(out), "only upright pixels or a quarter turn")
 
+    def test_a_silent_clip_passes_when_declared_silent(self):
+        # Issue #66: clip 3 (15-24 s) without audio, as screen recordings have.
+        path = self.variant("clip3silent", af="volume=enable='between(t,15,23.99)':volume=0")
+        self.assertFailsWith(check(path), "no click for flash at 16.000 s")
+        report = check(path, silent=[(15.0, 24.0)])
+        self.assertTrue(report.passed, report.failures)
+        self.assertLess(report.metrics["silent_rms"][0], V.SILENCE_RMS)
+
+    def test_sound_where_silence_was_declared_fails(self):
+        report = check(self.ref, silent=[(15.0, 24.0)])
+        self.assertFailsWith(report, "should be silent")
+        self.assertFailsWith(report, "click at 16.000 s inside a silent range")
+
+    def test_drift_outside_the_silent_range_still_fails(self):
+        path = self.variant("silentdrift", af="volume=enable='between(t,15,23.99)':volume=0,adelay=50:all=1,atrim=end=40")
+        self.assertFailsWith(check(path, silent=[(15.0, 24.0)]), "exceeds one frame")
+
     def test_profile_mismatch_is_reported(self):
         report = check(self.ref, profile="1080p-avc")
         self.assertFailsWith(report, "size 270x480, expected 1080x1920")

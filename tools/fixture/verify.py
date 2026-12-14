@@ -8,7 +8,9 @@ Checks, independently of the renderer that produced the file:
   * the flash appears exactly on whole seconds and the final timeline frame;
   * each flash has a 6 kHz click within one frame, with no stray clicks;
   * video and audio durations are within one frame of the expected length;
-  * optionally, the codec, size and audio format of a delivery profile.
+  * optionally, the codec, size and audio format of a delivery profile;
+  * optionally, ranges that must be silent (clips without audio, muted clips): no click there
+    and no signal above the noise floor.
 
 Exit status: 0 pass, 1 verification failure, 2 unreadable input.
 
@@ -138,8 +140,12 @@ def click_onsets(audio: np.ndarray) -> list[float]:
     return onsets
 
 
+SILENCE_RMS = 0.003  # well below the fixture's quietest content (the hum)
+
+
 def verify(path: Path, start: int, count: int, timeline_frames: int, check_audio: bool,
-           profile: str | None, priming_samples: int) -> Report:
+           profile: str | None, priming_samples: int,
+           silent: list[tuple[float, float]] | None = None) -> Report:
     report = Report(file=path.name)
     fps = S.FPS
     frame = 1 / fps
@@ -247,6 +253,33 @@ def verify(path: Path, start: int, count: int, timeline_frames: int, check_audio
         onsets = click_onsets(audio)
         t0 = times[0] if times else 0.0
         flash_times = [times[k] - t0 for k in range(min(len(times), len(flash))) if flash[k]]
+        # Silent ranges [start, end), by frame: their flashes expect no click, and the audio
+        # there must be silence. In the first and last frame, an onset is the cut itself (the
+        # previous clip's sound stopping), not a click, so it is ignored; inside, any click
+        # fails. Silence is measured over the inside too.
+        silent = silent or []
+
+        def frame_of(t: float) -> int:
+            return round(t * fps)
+
+        def in_range(t: float) -> bool:
+            return any(round(a * fps) <= frame_of(t) < round(b * fps) for a, b in silent)
+
+        def at_edge(t: float) -> bool:
+            return any(frame_of(t) in (round(a * fps), round(b * fps) - 1) for a, b in silent)
+
+        for a, b in silent:
+            chunk = audio[int((a + frame) * S.SAMPLE_RATE):int((b - frame) * S.SAMPLE_RATE)]
+            rms = float(np.sqrt(np.mean(chunk ** 2))) if chunk.size else 0.0
+            report.metrics.setdefault("silent_rms", []).append(round(rms, 5))
+            if chunk.size == 0:
+                report.fail(f"silent range {a:.3f}-{b:.3f} s lies outside the audio")
+            elif rms > SILENCE_RMS:
+                report.fail(f"audio in {a:.3f}-{b:.3f} s should be silent (RMS {rms:.4f})")
+        for o in [o for o in onsets if in_range(o) and not at_edge(o)]:
+            report.fail(f"click at {o:.3f} s inside a silent range")
+        onsets = [o for o in onsets if not in_range(o)]
+        flash_times = [ft for ft in flash_times if not in_range(ft)]
         offsets, used = [], set()
         for ft in flash_times:
             near = [(abs(o - ft), j) for j, o in enumerate(onsets) if abs(o - ft) <= 0.25 and j not in used]
@@ -283,10 +316,13 @@ def main() -> int:
     p.add_argument("--audio-priming-samples", type=int, default=0,
                    help="samples to discard when a muxer wrote no edit list; reported in the result")
     p.add_argument("--json", type=Path, help="write the report as JSON")
+    p.add_argument("--silent", action="append", default=[], metavar="START:END",
+                   help="seconds of output that must be silent (repeatable)")
     a = p.parse_args()
+    silent = [tuple(float(v) for v in r.split(":")) for r in a.silent]
     try:
         report = verify(a.file, a.start, a.frames, a.timeline_frames, not a.no_audio, a.profile,
-                        a.audio_priming_samples)
+                        a.audio_priming_samples, silent)
     except Unreadable as e:
         print(f"UNREADABLE {a.file.name}: {e}", file=sys.stderr)
         return 2
