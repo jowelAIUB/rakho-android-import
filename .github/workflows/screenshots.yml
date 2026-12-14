@@ -1,0 +1,47 @@
+# Records screenshot goldens on the CI runner (issue #58) and commits them to the branch it ran
+# on, so goldens always come from the same machine type that verifies them. Run it from the
+# Actions tab, or with: gh workflow run screenshots.yml --ref <branch>
+# It never commits to main: goldens reach main through a pull request like any other change.
+name: Record screenshots
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  JAVA_VERSION: "21"
+
+jobs:
+  record:
+    name: Record goldens
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/gradle-setup
+        with:
+          java-version: ${{ env.JAVA_VERSION }}
+      - name: Record every screenshot
+        run: |
+          rm -rf app/src/test/screenshots
+          tools/ci/gradle_retry.sh :app:recordRoborazziDebug --tests 'app.rakho.ScreenshotTest'
+      - name: Commit changed goldens
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          git add -A app/src/test/screenshots
+          if git diff --cached --quiet; then echo "Goldens unchanged."; exit 0; fi
+          git diff --cached --stat | tee -a "$GITHUB_STEP_SUMMARY"
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "Record screenshot goldens on the CI runner"
+          git push origin "HEAD:refs/heads/$BRANCH"

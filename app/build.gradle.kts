@@ -2,6 +2,12 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kover)
+    // Screenshot tests on Robolectric (issue #58). Goldens live in src/test/screenshots.
+    alias(libs.plugins.roborazzi)
+}
+
+roborazzi {
+    outputDir.set(layout.projectDirectory.dir("src/test/screenshots"))
 }
 
 android {
@@ -135,11 +141,11 @@ dependencies {
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)
-    testImplementation(libs.robolectric) {
-        // Robolectric's native SQLite/graphics runtime is not used: Room runs on the bundled
-        // SQLite driver and Media3 is pure Java. Excluding it avoids a very large download.
-        exclude(group = "org.robolectric", module = "nativeruntime-dist-compat")
-    }
+    // Robolectric with its native runtime: screenshot tests (issue #58) draw real pixels with
+    // its native graphics. Room still runs on the bundled SQLite driver.
+    testImplementation(libs.robolectric)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
     testImplementation(libs.androidx.test.core)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.sqlite.bundled.jvm)

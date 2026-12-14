@@ -118,9 +118,11 @@ jobs:
         run: |
           python tools/fixture/generate.py --out fixtures/dhaka-diaries-small --width 270 --height 480
           python tools/fixture/rescue_proof.py --fixture fixtures/dhaka-diaries-small --work fixtures/dhaka-diaries-small/rescue
-      - name: Robolectric tests with coverage (fixtures required)
+      - name: Robolectric tests with coverage (fixtures required) and screenshot comparison
+        # roborazzi.test.verify: ScreenshotTest compares every screen with its golden in
+        # app/src/test/screenshots (issue #58); a changed pixel fails the build.
         run: >
-          tools/ci/gradle_retry.sh -Prakho.requireFixtures=true
+          tools/ci/gradle_retry.sh -Prakho.requireFixtures=true -Proborazzi.test.verify=true
           :data:testDebugUnitTest :media:testDebugUnitTest :app:testDebugUnitTest
           :data:koverVerifyDebug :media:koverVerifyDebug :app:koverVerifyDebug
           :data:koverXmlReportDebug :media:koverXmlReportDebug :app:koverXmlReportDebug
@@ -131,6 +133,16 @@ jobs:
       - name: Coverage summary
         if: always()
         run: python3 tools/ci/coverage_summary.py ./*/build/reports/kover/reportDebug.xml >> "$GITHUB_STEP_SUMMARY"
+      - name: Screenshot changes
+        if: failure()
+        run: python3 tools/ci/screenshot_summary.py app/build/outputs/roborazzi >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: screenshot-diffs
+          path: app/build/outputs/roborazzi/
+          if-no-files-found: ignore
+          retention-days: 14
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

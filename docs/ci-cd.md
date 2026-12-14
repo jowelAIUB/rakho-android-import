@@ -43,6 +43,36 @@ Two lessons now apply to every emulator job:
 - `tools/ci/wait_for_device.sh` waits for three consecutive healthy checks (current user, user storage unlocked, package manager), not just `sys.boot_completed`.
 - `tools/ci/assert_tests_ran.py` fails a job in which no test ran. Gradle reports success when the APK never installed (#77).
 
+## Screenshot tests
+
+`app/src/test/kotlin/app/rakho/ScreenshotTest.kt` draws every screen and key state with
+[Roborazzi](https://github.com/takahirom/roborazzi) on Robolectric's native graphics (issue #58):
+Welcome, Studio (empty and with projects), Projects, Exports, Settings, export in progress, export
+failed with Rescue, the editor timeline (nothing, a clip and a caption selected), the caption
+editor on the preview, Trim, the export sheet (normal and with an unsupported quality), and the
+volume and music sheets. Each is taken four ways: a typical phone (411 dp), **200 % text**,
+**Bangla**, and a **narrow 360 dp** phone, 68 screenshots in all. Data and the clock are fixed, so a
+golden changes only when the UI does.
+
+The goldens are the PNGs in `app/src/test/screenshots/`. The Robolectric job runs with
+`-Proborazzi.test.verify=true`, so any changed pixel fails the build. The job summary then lists
+the changed screenshots, and the **screenshot-diffs** artifact holds `<name>_compare.png` for each:
+golden, diff and new picture side by side. A 4 dp padding change on the Studio screen fails the 8
+Studio screenshots and nothing else.
+
+**Updating goldens** after an intended UI change:
+
+1. On your branch, run **Actions → Record screenshots → Run workflow** (or
+   `gh workflow run screenshots.yml --ref <branch>`). It records on the same runner image that
+   verifies, and commits the changed PNGs to the branch. It refuses to run on `main`.
+2. Look at the changed PNGs in the pull request's file view before merging.
+3. Commits made by the workflow's token do not start CI, so push any commit (or re-run CI) to
+   verify the new goldens.
+
+Locally: `./gradlew :app:recordRoborazziDebug --tests 'app.rakho.ScreenshotTest'` records, and
+`./gradlew :app:testDebugUnitTest -Proborazzi.test.verify=true` compares. Pictures recorded on
+another OS may differ slightly in text anti-aliasing; the workflow's are the reference.
+
 ## Code scanning
 
 CodeQL, the lint SARIF upload and dependency review need a public repository, or GitHub Code Security on a private one. Dependency review also needs **Settings → Advanced Security → Dependency graph** turned on, or it fails with `Forbidden`. For a private repository with Code Security, set the repository variable `CODE_SCANNING` to `true` under **Settings → Secrets and variables → Actions → Variables**. Until then they are skipped. Lint still fails the build on any error.

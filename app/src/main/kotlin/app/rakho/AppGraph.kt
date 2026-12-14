@@ -23,16 +23,21 @@ import kotlinx.coroutines.SupervisorJob
 import java.io.File
 
 /** Application-wide objects, created once. Constructor wiring keeps every dependency explicit and testable. */
-class AppGraph(context: Context, val database: RakhoDatabase = RakhoDatabase.open(context)) {
+class AppGraph(
+    context: Context,
+    val database: RakhoDatabase = RakhoDatabase.open(context),
+    /** Wall clock for saved times; screenshot tests fix it so dates in the UI never change. */
+    clock: () -> Long = System::currentTimeMillis,
+) {
     val appContext: Context = context.applicationContext
     private val app = appContext
     /** Background work; an unexpected error is recorded for the crash report instead of closing the app. */
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, e ->
         CrashReports.record(context.applicationContext, e, "background")
     })
-    val projects = ProjectRepository(database)
+    val projects = ProjectRepository(database, clock = clock)
     val sources = SourceRepository(database)
-    val exports = ExportRepository(database)
+    val exports = ExportRepository(database, clock = clock)
     val prober = SourceProber(app)
     /** Measured AAC encoder priming per device build; see AacPriming. */
     val priming = AacPrimingCache(app.getSharedPreferences("aac_priming", Context.MODE_PRIVATE))
