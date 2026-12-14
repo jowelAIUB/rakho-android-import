@@ -81,6 +81,10 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Every @Test method is void
+        # JUnit rejects a whole class when a test method returns a value; this twice disabled
+        # device tests silently until the emulator job ran (issue #84). Seconds, not 40 minutes.
+        run: python3 tools/ci/check_test_methods.py
       - uses: ./.github/actions/gradle-setup
         with:
           java-version: ${{ env.JAVA_VERSION }}

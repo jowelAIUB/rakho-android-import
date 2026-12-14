@@ -22,7 +22,7 @@ class ProjectRepositoryTest {
     fun close() = db.close()
 
     @Test
-    fun `create and commit advance the current revision atomically`() = runTest {
+    fun `create and commit advance the current revision atomically`(): Unit = runTest {
         val draft = repo.create("p1", "Dhaka Diaries", timelineOf(210, 240))
         assertThat(draft.revision.number).isEqualTo(1)
         val saved = repo.commit("p1", draft.revision.id, timelineOf(210, 240, 270), "add clip") as SaveResult.Saved
@@ -34,7 +34,7 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun `a commit against a stale revision is a conflict and writes nothing`() = runTest {
+    fun `a commit against a stale revision is a conflict and writes nothing`(): Unit = runTest {
         val draft = repo.create("p1", "x", timelineOf(30))
         repo.commit("p1", draft.revision.id, timelineOf(60), "a")
         val stale = repo.commit("p1", draft.revision.id, timelineOf(90), "b")
@@ -44,7 +44,7 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun `a failed write reports Failed, never Saved, and leaves the draft intact`() = runTest {
+    fun `a failed write reports Failed, never Saved, and leaves the draft intact`(): Unit = runTest {
         val draft = repo.create("p1", "x", timelineOf(30))
         // Make every revision insert fail inside SQLite, as a full disk or I/O error would.
         db.useWriterConnection<Unit> { it.execSQL("CREATE TRIGGER fail BEFORE INSERT ON revisions BEGIN SELECT RAISE(ABORT, 'disk full'); END") }
@@ -56,7 +56,7 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun `restore creates a separate draft and leaves the original unchanged`() = runTest {
+    fun `restore creates a separate draft and leaves the original unchanged`(): Unit = runTest {
         val draft = repo.create("p1", "Dhaka Diaries", timelineOf(30))
         repo.commit("p1", draft.revision.id, timelineOf(60), "trim")
         val copy = repo.restoreCopy(draft.revision.id, "p2", "Dhaka Diaries (restored)")!!
@@ -66,7 +66,7 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun `pruning keeps the current revision and any revision an export references`() = runTest {
+    fun `pruning keeps the current revision and any revision an export references`(): Unit = runTest {
         val first = repo.create("p1", "x", timelineOf(30))
         var current = first.revision.id
         for (i in 2..6) current = (repo.commit("p1", current, timelineOf(30L * i), "edit $i") as SaveResult.Saved).revisionId
@@ -82,7 +82,7 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun `a draft with a resumable export cannot be deleted`() = runTest {
+    fun `a draft with a resumable export cannot be deleted`(): Unit = runTest {
         val draft = repo.create("p1", "x", timelineOf(30))
         val exports = ExportRepository(db, TestClock())
         exports.startOrGet("job", "a1", "p1", draft.revision.id, OutputProfile.of(Quality.P720, Aspect.SQUARE_1_1), 30, false)
@@ -93,7 +93,7 @@ class ProjectRepositoryTest {
     }
 
     @Test
-    fun `search escapes wildcards and hides archived drafts by default`() = runTest {
+    fun `search escapes wildcards and hides archived drafts by default`(): Unit = runTest {
         repo.create("p1", "Dhaka 100%", timelineOf(30))
         repo.create("p2", "Dhaka Diaries", timelineOf(30))
         repo.create("p3", "Old", timelineOf(30))

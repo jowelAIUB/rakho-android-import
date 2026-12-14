@@ -34,7 +34,7 @@ class ExportRepositoryTest {
     fun close() = db.close()
 
     @Test
-    fun `duplicate export taps return the same open job`() = runTest {
+    fun `duplicate export taps return the same open job`(): Unit = runTest {
         val first = exports.startOrGet("job-1", "a1", "p1", revision, profile, 1200, true)
         val second = exports.startOrGet("job-2", "a9", "p1", revision, profile, 1200, true)
         assertThat(first.created).isTrue()
@@ -45,7 +45,7 @@ class ExportRepositoryTest {
     }
 
     @Test
-    fun `events are applied through the reducer and stale attempts are ignored`() = runTest {
+    fun `events are applied through the reducer and stale attempts are ignored`(): Unit = runTest {
         exports.startOrGet("job", "a1", "p1", revision, profile, 1200, true)
         exports.apply("job", JobEvent.BeginChecks("a1"))
         exports.apply("job", JobEvent.ChecksPassed("a1"))
@@ -61,7 +61,7 @@ class ExportRepositoryTest {
     }
 
     @Test
-    fun `section commits from a superseded attempt are refused`() = runTest {
+    fun `section commits from a superseded attempt are refused`(): Unit = runTest {
         exports.startOrGet("job", "a1", "p1", revision, profile, 1200, true)
         val s = CommittedSection(0, FrameRange(0, 120), "d", "sha", 10, "cfg")
         assertThat(exports.commitSection("job", "a1", s, "section-000.mp4")).isTrue()
@@ -71,7 +71,7 @@ class ExportRepositoryTest {
     }
 
     @Test
-    fun `only one worker holds a lease until it expires`() = runTest {
+    fun `only one worker holds a lease until it expires`(): Unit = runTest {
         exports.startOrGet("job", "a1", "p1", revision, profile, 1200, true)
         assertThat(exports.claimLease("job", "a1", "w1", 30_000)).isTrue()
         assertThat(exports.claimLease("job", "a1", "w2", 30_000)).isFalse()
@@ -81,7 +81,7 @@ class ExportRepositoryTest {
     }
 
     @Test
-    fun `publish record survives a restart`() = runTest {
+    fun `publish record survives a restart`(): Unit = runTest {
         exports.startOrGet("job", "a1", "p1", revision, profile, 1200, true)
         val record = PublishRecord(PublishRecord.Step.PENDING_CREATED, "content://media/7", "abc", 100)
         exports.savePublishRecord("job", record)
@@ -90,7 +90,7 @@ class ExportRepositoryTest {
     }
 
     @Test
-    fun `unfinished jobs protect their files from cleanup`() = runTest {
+    fun `unfinished jobs protect their files from cleanup`(): Unit = runTest {
         exports.startOrGet("job-a", "a1", "p1", revision, profile, 1200, true)
         exports.startOrGet("job-b", "a1", "p1", revision, OutputProfile.of(Quality.P720, Aspect.PORTRAIT_9_16), 1200, true)
         exports.apply("job-b", JobEvent.Cancel("a1"))

@@ -61,7 +61,7 @@ class OrientationMatrixExportTest {
     )
 
     @Test
-    fun everySourceIntoEveryCanvas() = runBlocking {
+    fun everySourceIntoEveryCanvas(): Unit = runBlocking {
         val dir = FixtureProject.dir(context, InstrumentationRegistry.getArguments())
         assumeTrue("orientation sources not pushed", File(dir, sources.first().file).isFile)
         val outDir = File(context.filesDir, "e2e").apply { mkdirs() }

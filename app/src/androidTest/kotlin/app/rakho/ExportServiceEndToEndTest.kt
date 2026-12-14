@@ -30,7 +30,7 @@ class ExportServiceEndToEndTest {
     private val graph = context.graph
 
     @Test
-    fun exportThroughTheLauncherRunsInTheForegroundAndCompletes() = runBlocking {
+    fun exportThroughTheLauncherRunsInTheForegroundAndCompletes(): Unit = runBlocking {
         val dir = FixtureProject.dir(context, InstrumentationRegistry.getArguments())
         val (revision, timeline) = FixtureProject.import(graph, dir)
         val projectId = graph.projects.loadRevision(revision.toLong())!!.first.projectId

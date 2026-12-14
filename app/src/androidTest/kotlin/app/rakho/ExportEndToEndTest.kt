@@ -59,7 +59,7 @@ class ExportEndToEndTest {
      * here: CompositionPlayer requires each item's source duration, which export does not.
      */
     @Test
-    fun editorPreviewPlays() = runBlocking {
+    fun editorPreviewPlays(): Unit = runBlocking {
         val dir = fixtureDir()
         val (revision, _) = importFixture(dir)
         val projectId = graph.projects.loadRevision(revision.toLong())!!.first.projectId
@@ -88,7 +88,7 @@ class ExportEndToEndTest {
 
     /** Repeated because the failure it guards against was intermittent (see docs/export-rescue-proof.md). */
     @Test
-    fun standardExport() = runBlocking {
+    fun standardExport(): Unit = runBlocking {
         val dir = fixtureDir()
         repeat(REPEATS) { i ->
             val (revision, timeline) = importFixture(dir)
@@ -102,7 +102,7 @@ class ExportEndToEndTest {
     }
 
     @Test
-    fun rescueAfterFailureAtFrame1020() = runBlocking {
+    fun rescueAfterFailureAtFrame1020(): Unit = runBlocking {
         val dir = fixtureDir()
         val (revision, timeline) = importFixture(dir)
         val projectId = graph.projects.loadRevision(revision.toLong())!!.first.projectId

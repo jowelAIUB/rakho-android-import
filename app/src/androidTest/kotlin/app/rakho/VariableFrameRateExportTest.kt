@@ -38,14 +38,14 @@ class VariableFrameRateExportTest {
     private val graph = context.graph
 
     @Test
-    fun variableFrameRateClipExportsAtTheExactLength() = runBlocking {
+    fun variableFrameRateClipExportsAtTheExactLength(): Unit = runBlocking {
         val (_, samples) = exportSingleClip("vfr.mp4")
         assertTrue("$samples pictures", samples in 280..300)
     }
 
     /** Issue #54: 60 fps camera footage in a 30 fps project keeps one picture per project frame. */
     @Test
-    fun sixtyFpsClipExportsAtTheProjectRate() = runBlocking {
+    fun sixtyFpsClipExportsAtTheProjectRate(): Unit = runBlocking {
         val (frames, samples) = exportSingleClip("fps60.mp4")
         assertTrue("$samples pictures for $frames frames", samples in (frames - 2)..frames)
     }
