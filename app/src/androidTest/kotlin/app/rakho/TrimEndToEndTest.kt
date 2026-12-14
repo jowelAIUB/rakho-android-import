@@ -3,7 +3,9 @@ package app.rakho
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -48,6 +50,9 @@ class TrimEndToEndTest {
         val clip = before.clips.first()
 
         compose.setContent { RakhoTheme { EditorScreen(graph, projectId, onBack = {}, onExportStarted = {}) } }
+        // Clip tools appear once a clip is tapped on the timeline (issue #36).
+        compose.waitUntilAtLeastOneExists(hasTestTag("clip_0"), TIMEOUT_MS)
+        compose.onNodeWithTag("clip_0").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Trim") and hasClickAction(), TIMEOUT_MS)
         compose.onNodeWithText("Trim").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Trim clip 1"), TIMEOUT_MS)

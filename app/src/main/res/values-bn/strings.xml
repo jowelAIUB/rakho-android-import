@@ -46,7 +46,7 @@
     <string name="tool_volume">ভলিউম</string>
     <string name="tool_mute">মিউট</string>
     <string name="tool_unmute">আনমিউট</string>
-    <string name="tool_done">শেষ</string>
+    <string name="tool_done">বন্ধ</string>
     <string name="timeline_music">মিউজিক</string>
     <string name="timeline_muted">মিউট করা</string>
     <string name="timeline_hint">এডিট করতে একটি ক্লিপে ট্যাপ করুন</string>
