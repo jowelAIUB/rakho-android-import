@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.rakho.AppGraph
 import app.rakho.BuildConfig
 import app.rakho.R
+import app.rakho.ui.ChoiceList
 import app.rakho.ui.formatBytes
 import app.rakho.ui.theme.Rakho
 import app.rakho.ui.welcome.LanguageChoice
@@ -52,10 +53,8 @@ fun SettingsScreen(graph: AppGraph, onLanguageChanged: () -> Unit) {
         LanguageChoice(prefs, onLanguageChanged)
 
         Text(stringResource(R.string.settings_history), style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (n in listOf(20, 50, 200)) FilterChip(history == n, { history = n; prefs.historyToKeep = n },
-                label = { Text(pluralStringResource(R.plurals.settings_history_value, n, n)) })
-        }
+        ChoiceList(listOf(20, 50, 200).map { n -> n to pluralStringResource(R.plurals.settings_history_value, n, n) }, history,
+            onSelect = { n -> history = n; prefs.historyToKeep = n })
 
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.export_rescue), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)

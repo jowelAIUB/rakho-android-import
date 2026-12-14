@@ -1,6 +1,9 @@
 package app.rakho.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -10,11 +13,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -76,4 +81,26 @@ fun ValueSlider(
         onValueChangeFinished = onValueChangeFinished,
         modifier = modifier,
     )
+}
+
+/**
+ * A single choice as a list of radio rows (issue #101): each option has the full width, so its
+ * label never squeezes, at any text size or in any language, and the whole row is the touch
+ * target. TalkBack reads "radio button, 2 of 3".
+ */
+@Composable
+fun <T> ChoiceList(options: List<Pair<T, String>>, selected: T, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier.selectableGroup()) {
+        for ((value, label) in options) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    .selectable(selected = value == selected, role = Role.RadioButton, onClick = { onSelect(value) })
+                    .padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                RadioButton(selected = value == selected, onClick = null)
+                Text(label, Modifier.padding(start = 12.dp))
+            }
+        }
+    }
 }

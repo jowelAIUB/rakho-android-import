@@ -12,6 +12,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -318,10 +319,11 @@ private fun LookSheet(s: EditorState, vm: EditorViewModel, done: () -> Unit) {
 private fun CanvasSheet(s: EditorState, vm: EditorViewModel) {
     val canvas = s.timeline.canvas
     Text(stringResource(R.string.tool_canvas), style = MaterialTheme.typography.titleLarge)
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Wraps rather than squeezing labels at large text (issue #101).
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (a in Aspect.entries) FilterChip(canvas.aspect == a, { vm.setCanvas(canvas.copy(aspect = a)) }, label = { Text("${a.widthRatio}:${a.heightRatio}") })
     }
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(canvas.fit == Fit.FILL, { vm.setCanvas(Canvas(canvas.aspect, Fit.FILL)) }, label = { Text(stringResource(R.string.fit_fill)) })
         FilterChip(canvas.fit == Fit.FIT, { vm.setCanvas(Canvas(canvas.aspect, Fit.FIT)) }, label = { Text(stringResource(R.string.fit_fit)) })
     }

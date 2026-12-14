@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.rakho.R
 import app.rakho.settings.Preferences
+import app.rakho.ui.ChoiceList
 import app.rakho.ui.PrimaryButton
 import app.rakho.ui.theme.Rakho
 
@@ -44,18 +45,11 @@ fun WelcomeScreen(prefs: Preferences, onLanguageChanged: () -> Unit, onStart: ()
 @Composable
 fun LanguageChoice(prefs: Preferences, onChanged: () -> Unit) {
     val options = listOf(Preferences.SYSTEM to stringResource(R.string.settings_language_system), "en" to "English", "bn" to "বাংলা")
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-        for ((code, label) in options) {
-            FilterChip(
-                selected = prefs.language == code,
-                onClick = {
-                    if (prefs.language != code) {
-                        prefs.language = code
-                        onChanged()
-                    }
-                },
-                label = { Text(label) },
-            )
+    // A radio list, not chips: chips in one row squeezed "বাংলা" and "English" apart (issue #101).
+    ChoiceList(options, prefs.language, onSelect = { code ->
+        if (prefs.language != code) {
+            prefs.language = code
+            onChanged()
         }
-    }
+    }, modifier = Modifier.padding(top = 4.dp))
 }
