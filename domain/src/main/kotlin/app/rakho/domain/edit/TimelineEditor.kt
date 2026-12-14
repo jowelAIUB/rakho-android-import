@@ -221,21 +221,31 @@ class TimelineEditor(
         val c = timeline.captions.firstOrNull { it.id == id } ?: return reject(EditRejection.UnknownCaption(id))
         if (text.isBlank()) return reject(EditRejection.EmptyCaption)
         val shown = timeline.shownLanguage
-        val next = if (shown == null) c.copy(text = text.trim()) else c.copy(translations = c.translations + (shown to text.trim()))
+        val next = if (shown == null) c.copy(text = text.trim())
+        else c.copy(translations = c.translations + (shown to text.trim()), edited = c.edited + shown)
         return EditResult.Applied(timeline.copy(captions = timeline.captions.map { if (it.id == id) next else it }))
     }
 
     /**
      * Adds or replaces [language] texts for captions by id; captions without a text there keep
-     * their original as that language's text, so every caption has one.
+     * their original as that language's text, so every caption has one. A text typed by hand in
+     * [language] is kept unless [replaceEdited] (issue #106).
      */
-    fun setTranslations(timeline: Timeline, language: String, texts: Map<CaptionId, String>): EditResult {
+    fun setTranslations(timeline: Timeline, language: String, texts: Map<CaptionId, String>, replaceEdited: Boolean = false): EditResult {
         if (language.isBlank()) return reject(EditRejection.UnknownLanguage(language))
         val captions = timeline.captions.map { c ->
-            val t = texts[c.id]?.trim()?.takeIf { it.isNotEmpty() } ?: c.translations[language] ?: c.text
-            c.copy(translations = c.translations + (language to t))
+            val handTyped = language in c.edited && !replaceEdited
+            val new = texts[c.id]?.trim()?.takeIf { it.isNotEmpty() && !handTyped }
+            val t = new ?: c.translations[language] ?: c.text
+            c.copy(translations = c.translations + (language to t), edited = if (new != null) c.edited - language else c.edited)
         }
         return EditResult.Applied(timeline.copy(captions = captions))
+    }
+
+    /** Records the language the original captions are in; translations start from it (issue #106). */
+    fun setCaptionLanguage(timeline: Timeline, language: String?): EditResult {
+        if (language != null && language.isBlank()) return reject(EditRejection.UnknownLanguage(language))
+        return EditResult.Applied(timeline.copy(captionLanguage = language))
     }
 
     /** Shows (and burns in) [language], or the original when null. */
@@ -248,7 +258,7 @@ class TimelineEditor(
     fun removeLanguage(timeline: Timeline, language: String): EditResult {
         if (language !in timeline.captionLanguages) return reject(EditRejection.UnknownLanguage(language))
         return EditResult.Applied(timeline.copy(
-            captions = timeline.captions.map { it.copy(translations = it.translations - language) },
+            captions = timeline.captions.map { it.copy(translations = it.translations - language, edited = it.edited - language) },
             shownLanguage = timeline.shownLanguage.takeIf { it != language },
         ))
     }

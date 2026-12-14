@@ -76,13 +76,19 @@ data class EditorState(
     val selectedCaption: CaptionId? = null,
     /** The caption being typed on the preview: a new one, or an existing one's text and place. */
     val editing: CaptionEdit? = null,
+    /** A caption translation in progress (issue #106). */
+    val translating: app.rakho.translate.CaptionTranslation.Progress? = null,
+    /** The language whose model couldn't be downloaded in the last translation. */
+    val translateFailed: String? = null,
+    /** Captions the last translation left in their original text. */
+    val untranslated: Int = 0,
 )
 
 /** A caption open for typing on the preview. [id] is null for a new caption. */
 data class CaptionEdit(val id: CaptionId?, val text: String, val verticalPosition: Float)
 
 /** Clip edits confirmed with a short message and Undo. */
-enum class EditDone { CAPTION_ADDED, CAPTION_EDITED, CAPTION_TIMED, CAPTION_DELETED, MOVED, SPLIT, DELETED, MUTED, UNMUTED, VOLUME, MUSIC_ADDED, MUSIC_REMOVED, MUSIC_VOLUME }
+enum class EditDone { TRANSLATED, CAPTION_ADDED, CAPTION_EDITED, CAPTION_TIMED, CAPTION_DELETED, MOVED, SPLIT, DELETED, MUTED, UNMUTED, VOLUME, MUSIC_ADDED, MUSIC_REMOVED, MUSIC_VOLUME }
 
 /**
  * Screens 05–12. Every committed edit is saved as a new revision before "Saved locally"
@@ -314,6 +320,42 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
                 _state.update { it.copy(done = EditDone.CAPTION_EDITED) }
             }
         }
+    }
+
+    private var translationJob: Job? = null
+
+    /** Models on the phone, for the Translate sheet. */
+    suspend fun downloadedLanguages(): Set<String> = runCatching { graph.translation.downloaded() }.getOrDefault(emptySet())
+
+    /**
+     * Translates every caption from [from] into [targets] on the phone (issue #106), then adds
+     * all of them, with the captions' own language, as one edit: one Undo removes the run.
+     */
+    fun translateCaptions(from: String, targets: List<String>, wifiOnly: Boolean, replaceEdited: Boolean) {
+        if (translationJob?.isActive == true || targets.isEmpty()) return
+        _state.update { it.copy(translateFailed = null, untranslated = 0) }
+        translationJob = viewModelScope.launch {
+            try {
+                val captions = history.current.captions
+                val result = app.rakho.translate.CaptionTranslation(graph.translation)
+                    .run(captions, from, targets, wifiOnly) { p -> _state.update { it.copy(translating = p) } }
+                val changed = apply("translate captions") { t ->
+                    result.texts.entries.fold(editor.setCaptionLanguage(t, from)) { r, (language, texts) ->
+                        if (r is EditResult.Applied) editor.setTranslations(r.timeline, language, texts, replaceEdited) else r
+                    }
+                }
+                _state.update { it.copy(translating = null, untranslated = result.untranslated, done = if (changed) EditDone.TRANSLATED else it.done) }
+            } catch (e: app.rakho.translate.CaptionTranslation.Failed) {
+                _state.update { it.copy(translating = null, translateFailed = e.language) }
+            } finally {
+                _state.update { it.copy(translating = null) }
+            }
+        }
+    }
+
+    fun cancelTranslation() {
+        translationJob?.cancel()
+        _state.update { it.copy(translating = null) }
     }
 
     /** Shows (and burns in) a caption language, or the original when null (issue #105). */

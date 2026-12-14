@@ -1,6 +1,6 @@
 <resources>
     <string name="welcome_title">ফোনেই ভিডিও সম্পাদনা করে শেষ করুন</string>
-    <string name="welcome_body">কোনো অ্যাকাউন্ট বা ইন্টারনেট লাগবে না। সেভ বা শেয়ার না করা পর্যন্ত আপনার ক্লিপ ফোনেই থাকে।</string>
+    <string name="welcome_body">কোনো অ্যাকাউন্ট লাগবে না, আর সেভ বা শেয়ার না করা পর্যন্ত আপনার ক্লিপ ফোনেই থাকে। শুধু ক্যাপশনের জন্য বেছে নেওয়া ভাষা ডাউনলোডে ইন্টারনেট লাগে।</string>
     <string name="welcome_language">অ্যাপের ভাষা</string>
     <string name="welcome_recovery_note">কোনো সমস্যার পর এক্সপোর্ট রেসকিউ কখনো কখনো আগের শেষ হওয়া অংশ আবার কাজে লাগাতে পারে। এটি প্রজেক্ট ও ফোনের ওপর নির্ভর করে।</string>
     <string name="welcome_start">শুরু করুন</string>
@@ -64,6 +64,24 @@
     <string name="done_caption_edited">ক্যাপশন বদলানো হয়েছে</string>
     <string name="done_caption_timed">ক্যাপশনের সময় বদলানো হয়েছে</string>
     <string name="done_caption_deleted">ক্যাপশন মুছে ফেলা হয়েছে</string>
+    <string name="translate_tool">অনুবাদ</string>
+    <string name="translate_title">ক্যাপশন অনুবাদ</string>
+    <string name="translate_offline_note">অনুবাদ এই ফোনেই হয়। শুধু ভাষা ডাউনলোড করতে ইন্টারনেট লাগে।</string>
+    <string name="translate_from">ক্যাপশনের ভাষা</string>
+    <string name="translate_to">যে ভাষায় অনুবাদ</string>
+    <string name="translate_search">ভাষা খুঁজুন</string>
+    <string name="translate_added">আগেই যোগ করা</string>
+    <string name="translate_downloaded">এই ফোনে আছে</string>
+    <string name="translate_download_size">একবার প্রায় ৩০ MB ডাউনলোড</string>
+    <string name="translate_wifi_only">শুধু Wi-Fi-তে ডাউনলোড</string>
+    <string name="translate_replace_edited">হাতে বদলানো ক্যাপশনও বদলে দিন</string>
+    <string name="translate_downloading">%1$s ডাউনলোড হচ্ছে (%3$d-এর মধ্যে %2$d)…</string>
+    <string name="translate_translating">%1$s ভাষায় অনুবাদ: %3$d-এর মধ্যে %2$d</string>
+    <string name="translate_failed">%1$s ডাউনলোড করা যায়নি। Wi-Fi চালু করুন, অথবা শুধু Wi-Fi বন্ধ করুন।</string>
+    <string name="done_translated">ক্যাপশন অনুবাদ হয়েছে</string>
+    <string name="settings_language_packs">ভাষা প্যাক</string>
+    <string name="settings_language_packs_none">কোনো ভাষা প্যাক ডাউনলোড করা নেই।</string>
+    <string name="settings_language_pack_delete">মুছুন</string>
     <string name="done_split">ক্লিপ ভাগ করা হয়েছে</string>
     <string name="done_deleted">ক্লিপ মুছে ফেলা হয়েছে</string>
     <string name="done_muted">ক্লিপ মিউট করা হয়েছে</string>
@@ -206,4 +224,12 @@
     <string name="crash_share">রিপোর্ট শেয়ার</string>
     <string name="import_record">ভিডিও রেকর্ড</string>
     <string name="import_record_failed">রেকর্ড শুরু করা যায়নি। ফোনে জায়গা ও ক্যামেরা অ্যাপ আছে কিনা দেখুন।</string>
+    <plurals name="translate_start">
+        <item quantity="one">%dটি ভাষায় অনুবাদ করুন</item>
+        <item quantity="other">%dটি ভাষায় অনুবাদ করুন</item>
+    </plurals>
+    <plurals name="translate_untranslated">
+        <item quantity="one">%dটি ক্যাপশন অনুবাদ করা যায়নি, মূল লেখাই আছে।</item>
+        <item quantity="other">%dটি ক্যাপশন অনুবাদ করা যায়নি, মূল লেখাই আছে।</item>
+    </plurals>
 </resources>

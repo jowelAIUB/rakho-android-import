@@ -139,6 +139,9 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     debugImplementation(libs.compose.ui.test.manifest)
 
+    // On-device caption translation (issue #106). Adds INTERNET for model downloads only.
+    implementation(libs.mlkit.translate)
+
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     // Robolectric with its native runtime: screenshot tests (issue #58) draw real pixels with

@@ -85,7 +85,7 @@ import app.rakho.ui.ValueSlider
 import app.rakho.ui.formatBytes
 import app.rakho.ui.theme.Rakho
 
-internal enum class Tool { TRIM, VOLUME, MUSIC, LOOKS, CANVAS, EXPORT }
+internal enum class Tool { TRIM, VOLUME, MUSIC, LOOKS, CANVAS, EXPORT, TRANSLATE }
 
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
@@ -202,6 +202,14 @@ fun EditorScreen(
                                 onVolume = { v -> vm.setVolume(v, clip.muted) }, onMute = { m -> vm.setVolume(clip.volume, m) })
                         }
                     }
+                    Tool.TRANSLATE -> {
+                        val downloaded by produceState<Set<String>?>(null) { value = vm.downloadedLanguages() }
+                        TranslateSheet(graph.translation.languages, downloaded, t.captionLanguage, t.captionLanguages,
+                            hasHandEdits = t.captions.any { it.edited.isNotEmpty() }, running = s.translating, failed = s.translateFailed,
+                            untranslated = s.untranslated, onTranslate = vm::translateCaptions, onCancel = vm::cancelTranslation)
+                        // Close once a run finishes cleanly; stay open to show a failure.
+                        LaunchedEffect(s.done) { if (s.done == EditDone.TRANSLATED) tool = null }
+                    }
                     Tool.MUSIC -> MusicSheet(s.timeline.music?.gain, onAdd = { tool = null; musicPicker.launch(arrayOf("audio/*")) },
                         onGain = vm::setMusicGain, onRemove = { tool = null; vm.removeMusic() })
                     Tool.LOOKS -> LookSheet(s, vm) { tool = null }
@@ -243,6 +251,7 @@ private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit,
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ToolButton(stringResource(R.string.caption_edit)) { vm.editCaption() }
             ToolButton(stringResource(R.string.caption_delete)) { vm.deleteCaption() }
+            ToolButton(stringResource(R.string.translate_tool)) { open(Tool.TRANSLATE) }
             ToolButton(stringResource(R.string.tool_done)) { vm.selectCaption(null) }
         }
         return
@@ -272,6 +281,7 @@ private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit,
             ToolButton(stringResource(R.string.tool_text), enabled = s.timeline.clips.isNotEmpty()) { vm.startCaption() }
             ToolButton(stringResource(R.string.tool_looks), enabled = s.timeline.clips.isNotEmpty()) { open(Tool.LOOKS) }
             ToolButton(stringResource(R.string.tool_canvas)) { open(Tool.CANVAS) }
+            if (s.timeline.captions.isNotEmpty()) ToolButton(stringResource(R.string.translate_tool)) { open(Tool.TRANSLATE) }
         }
     }
 }
@@ -300,6 +310,7 @@ internal fun DoneNotice(done: EditDone?, percent: Int, host: SnackbarHostState, 
     val message = done?.let {
         when (it) {
             EditDone.MOVED -> stringResource(R.string.done_moved)
+            EditDone.TRANSLATED -> stringResource(R.string.done_translated)
             EditDone.CAPTION_ADDED -> stringResource(R.string.done_caption_added)
             EditDone.CAPTION_EDITED -> stringResource(R.string.done_caption_edited)
             EditDone.CAPTION_TIMED -> stringResource(R.string.done_caption_timed)

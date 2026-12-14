@@ -219,6 +219,13 @@ class ScreenshotTest(private val variant: Variant) {
     }
 
     @Test
+    fun translateSheet(): Unit = shot("translate") {
+        Column(Modifier.padding(20.dp)) {
+            app.rakho.ui.editor.TranslateSheet(listOf("bn", "en", "es", "hi", "ja", "zh"), setOf("es"), "en", listOf("hi"), false, null, null, 0, { _, _, _, _ -> }, {})
+        }
+    }
+
+    @Test
     fun captionOnPreview(): Unit = shot("caption_editor") {
         Box(Modifier.padding(24.dp).aspectRatio(9f / 16f).background(Rakho.Surface)) {
             CaptionEditor(CaptionEdit(CaptionId("t1"), "ঢাকা ডায়েরি · শুভ সকাল", 0.7f), onDone = { _, _ -> }, onCancel = {})

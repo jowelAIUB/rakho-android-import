@@ -117,4 +117,26 @@ class CaptionLanguagesTest {
         assertThat(Subtitles.fileName("  ", null)).isEqualTo("Rakho.srt")
         assertThat(Subtitles.fileName("x".repeat(200), null)).hasLength(84)
     }
+
+    @Test
+    fun `translating again keeps captions typed by hand unless asked`() {
+        val es = editor.setShownLanguage(editor.setTranslations(t, "es", mapOf(a to "Buenos días")).applied(), "es").applied()
+        val typed = editor.setCaptionText(es, a, "¡Buen día!").applied()
+        assertThat(typed.captions[0].edited).containsExactly("es")
+        val again = editor.setTranslations(typed, "es", mapOf(a to "Buenos días", b to "Dhaka al amanecer")).applied()
+        assertThat(again.captions.map { it.textIn("es") }).containsExactly("¡Buen día!", "Dhaka al amanecer").inOrder()
+        val replaced = editor.setTranslations(typed, "es", mapOf(a to "Buenos días"), replaceEdited = true).applied()
+        assertThat(replaced.captions[0].textIn("es")).isEqualTo("Buenos días")
+        assertThat(replaced.captions[0].edited).isEmpty()
+        // Editing the original marks nothing; removing a language forgets its edits.
+        assertThat(editor.setCaptionText(t, a, "Hi").applied().captions[0].edited).isEmpty()
+        assertThat(editor.removeLanguage(typed, "es").applied().captions[0].edited).isEmpty()
+    }
+
+    @Test
+    fun `the captions' own language is recorded`() {
+        assertThat(editor.setCaptionLanguage(t, "en").applied().captionLanguage).isEqualTo("en")
+        assertThat(editor.setCaptionLanguage(t, null).applied().captionLanguage).isNull()
+        assertThat(rejected(editor.setCaptionLanguage(t, " "))).isEqualTo(EditRejection.UnknownLanguage(" "))
+    }
 }

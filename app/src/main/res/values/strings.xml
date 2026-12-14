@@ -3,7 +3,7 @@
 
     <!-- 01 Welcome -->
     <string name="welcome_title">Edit and finish your videos on this phone</string>
-    <string name="welcome_body">No account and no internet needed. Your clips stay on your phone until you save or share.</string>
+    <string name="welcome_body">No account needed, and your clips stay on your phone until you save or share. The internet is used only to download languages you choose for captions.</string>
     <string name="welcome_language">App language</string>
     <string name="welcome_recovery_note">Export Rescue can sometimes reuse finished parts of an export after a problem. It depends on the project and the phone.</string>
     <string name="welcome_start">Start creating</string>
@@ -75,6 +75,24 @@
     <string name="done_caption_edited">Caption changed</string>
     <string name="done_caption_timed">Caption timing changed</string>
     <string name="done_caption_deleted">Caption deleted</string>
+    <string name="translate_tool">Translate</string>
+    <string name="translate_title">Translate captions</string>
+    <string name="translate_offline_note">Translation happens on this phone. Only downloading a language uses the internet.</string>
+    <string name="translate_from">Captions are in</string>
+    <string name="translate_to">Translate into</string>
+    <string name="translate_search">Search languages</string>
+    <string name="translate_added">Already added</string>
+    <string name="translate_downloaded">On this phone</string>
+    <string name="translate_download_size">About 30 MB to download once</string>
+    <string name="translate_wifi_only">Download on Wi-Fi only</string>
+    <string name="translate_replace_edited">Replace captions I edited by hand</string>
+    <string name="translate_downloading">Downloading %1$s (%2$d of %3$d)…</string>
+    <string name="translate_translating">Translating into %1$s: %2$d of %3$d</string>
+    <string name="translate_failed">%1$s couldn\'t be downloaded. Connect to Wi-Fi, or turn off Wi-Fi only.</string>
+    <string name="done_translated">Captions translated</string>
+    <string name="settings_language_packs">Language packs</string>
+    <string name="settings_language_packs_none">No language packs downloaded.</string>
+    <string name="settings_language_pack_delete">Delete</string>
     <string name="done_split">Clip split</string>
     <string name="done_deleted">Clip deleted</string>
     <string name="done_muted">Clip muted</string>
@@ -230,4 +248,12 @@
     <string name="crash_share">Share report</string>
     <string name="import_record">Record video</string>
     <string name="import_record_failed">Could not start recording. Check that your phone has space and a camera app.</string>
+    <plurals name="translate_start">
+        <item quantity="one">Translate into %d language</item>
+        <item quantity="other">Translate into %d languages</item>
+    </plurals>
+    <plurals name="translate_untranslated">
+        <item quantity="one">%d caption couldn\'t be translated and kept its original text.</item>
+        <item quantity="other">%d captions couldn\'t be translated and kept their original text.</item>
+    </plurals>
 </resources>

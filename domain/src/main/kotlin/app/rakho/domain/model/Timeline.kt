@@ -113,6 +113,8 @@ data class Caption(
     val style: CaptionStyle = CaptionStyle(),
     /** Text per BCP-47 language tag ("es", "hi", "zh-TW"...), beside the original [text]. */
     val translations: Map<String, String> = emptyMap(),
+    /** Languages whose text here was typed by hand: translating again keeps them (issue #106). */
+    val edited: Set<String> = emptySet(),
 ) {
     /** The text in [language], or the original when [language] is null or has no text here. */
     fun textIn(language: String?): String = language?.let { translations[it] } ?: text

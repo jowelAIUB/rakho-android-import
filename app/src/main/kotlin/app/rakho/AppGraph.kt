@@ -1,6 +1,8 @@
 package app.rakho
 
 import android.content.Context
+import app.rakho.translate.MlKitTranslationEngine
+import app.rakho.translate.TranslationEngine
 import app.rakho.data.ExportRepository
 import app.rakho.data.ProjectRepository
 import app.rakho.data.RakhoDatabase
@@ -48,6 +50,8 @@ class AppGraph(
     val publisher = GalleryPublisher(app.contentResolver)
     /** What this phone's codecs can do: preflight in the coordinator, and the export sheet's qualities. */
     val capabilities = Capabilities()
+    /** On-device caption translation (issue #106); created on first use, never in tests that don't ask. */
+    val translation: TranslationEngine by lazy { MlKitTranslationEngine() }
     val coordinator = ExportCoordinator(app, projects, sources, exports, sectionStore, renderer, prober, publisher, capabilities)
     val preferences = Preferences(app)
 

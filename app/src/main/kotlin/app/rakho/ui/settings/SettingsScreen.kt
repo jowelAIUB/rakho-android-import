@@ -45,8 +45,14 @@ fun SettingsScreen(graph: AppGraph, onLanguageChanged: () -> Unit) {
     var reclaimable by remember { mutableLongStateOf(-1L) }
     var history by remember { mutableIntStateOf(prefs.historyToKeep) }
     var rescue by remember { mutableStateOf(prefs.rescueByDefault) }
+    var packs by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(Unit) {
-        reclaimable = withContext(Dispatchers.IO) { graph.sectionStore.reclaimableBytes(graph.exports.protectedJobIds()) }
+        // Both at once, so the screen settles in one step.
+        val (bytes, langs) = withContext(Dispatchers.IO) {
+            graph.sectionStore.reclaimableBytes(graph.exports.protectedJobIds()) to downloadedPacks(graph)
+        }
+        packs = langs
+        reclaimable = bytes
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.titleMedium)
@@ -72,8 +78,32 @@ fun SettingsScreen(graph: AppGraph, onLanguageChanged: () -> Unit) {
             }, enabled = reclaimable > 0) { Text(stringResource(R.string.settings_clear)) }
         }
 
+        // Caption translation models (issue #106): what's on the phone, and a way to free the space.
+        Text(stringResource(R.string.settings_language_packs), style = MaterialTheme.typography.titleMedium)
+        packs?.let { list ->
+            if (list.isEmpty()) Text(stringResource(R.string.settings_language_packs_none), color = Rakho.Muted)
+            for (tag in list) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(app.rakho.ui.editor.languageName(tag), Modifier.weight(1f))
+                    TextButton({
+                        scope.launch {
+                            withContext(Dispatchers.IO) { runCatching { graph.translation.delete(tag) } }
+                            packs = withContext(Dispatchers.IO) { downloadedPacks(graph) }
+                        }
+                    }) { Text(stringResource(R.string.settings_language_pack_delete), color = Rakho.Warning) }
+                }
+            }
+        }
+
         Text(stringResource(R.string.settings_about), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.settings_version, BuildConfig.VERSION_NAME), color = Rakho.Muted)
         Text(stringResource(R.string.settings_licenses), color = Rakho.Muted)
     }
 }
+
+/** Downloaded translation models, English (built in) left out; none if ML Kit isn't available. */
+private suspend fun downloadedPacks(graph: AppGraph): List<String> =
+    try { graph.translation.downloaded().filter { it != "en" }.sorted() } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        emptyList()
+    }
