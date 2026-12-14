@@ -2,6 +2,11 @@ package app.rakho.media
 
 import android.media.MediaCodecInfo
 import android.media.MediaCodecList
+import androidx.annotation.OptIn
+import androidx.media3.common.C
+import androidx.media3.common.util.GlUtil
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.transformer.EncoderUtil
 import app.rakho.domain.model.SourceInfo
 import app.rakho.domain.render.OutputProfile
 
@@ -16,7 +21,19 @@ data class CodecReport(
      * rotation tag, as phone cameras store portrait video (issue #47).
      */
     val encodeRotated: Boolean = false,
+    /**
+     * HDR sources this phone can't turn into SDR: no decoder with an HDR profile for the codec, or
+     * no GPU support for OpenGL tone mapping (GL_EXT_YUV_target). Exports stop before rendering.
+     */
+    val hdrUnsupported: List<SourceInfo> = emptyList(),
 )
+
+/**
+ * Whether an HDR clip can be exported as SDR: a decoder advertises one of the codec's HDR profiles
+ * (HEVC Main10, VP9 profile 2, ...), and the GPU can tone-map (issue #65).
+ */
+fun hdrConvertible(decoderProfiles: Set<Int>, hdrProfiles: Set<Int>, gpuToneMapping: Boolean): Boolean =
+    gpuToneMapping && decoderProfiles.any { it in hdrProfiles }
 
 /** Whether one encoder can take the output size as asked, and turned a quarter. */
 data class EncoderFit(val name: String, val asRequested: Boolean, val quarterTurned: Boolean, val hardware: Boolean)
@@ -31,8 +48,13 @@ fun chooseEncoder(fits: List<EncoderFit>, portrait: Boolean): Pair<EncoderFit, B
     fits.firstOrNull { it.asRequested }?.let { it to false }
         ?: fits.firstOrNull { portrait && it.quarterTurned }?.let { it to true }
 
+@OptIn(UnstableApi::class)
 /** Queries the device's codecs before export. Results feed Preflight and the rescue capability flag. */
-class Capabilities(private val list: MediaCodecList = MediaCodecList(MediaCodecList.REGULAR_CODECS)) {
+class Capabilities(
+    private val list: MediaCodecList = MediaCodecList(MediaCodecList.REGULAR_CODECS),
+    /** OpenGL HDR tone mapping samples 10-bit YUV directly, which needs GL_EXT_YUV_target. */
+    private val gpuToneMapping: () -> Boolean = { runCatching { GlUtil.isYuvTargetExtensionSupported() }.getOrDefault(false) },
+) {
 
     fun check(profile: OutputProfile, sources: Collection<SourceInfo>): CodecReport {
         val fps = profile.rate.numerator.toDouble() / profile.rate.denominator
@@ -51,12 +73,25 @@ class Capabilities(private val list: MediaCodecList = MediaCodecList(MediaCodecL
                     info.getCapabilitiesForType(mime).videoCapabilities?.isSizeSupported(s.width, s.height) == true
             }
         }
+        val hdr = sources.filter { it.hasVideo && it.isHdr }
+        val toneMapping by lazy(gpuToneMapping)
+        val hdrUnsupported = hdr.filterNot { s ->
+            val mime = s.videoMime ?: return@filterNot false
+            val hdrProfiles = (EncoderUtil.getCodecProfilesForHdrFormat(mime, C.COLOR_TRANSFER_HLG) +
+                EncoderUtil.getCodecProfilesForHdrFormat(mime, C.COLOR_TRANSFER_ST2084)).toSet()
+            val decoderProfiles = list.codecInfos
+                .filter { info -> !info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) } }
+                .flatMap { info -> info.getCapabilitiesForType(mime).profileLevels.map { it.profile } }
+                .toSet()
+            hdrConvertible(decoderProfiles, hdrProfiles, toneMapping)
+        }
         return CodecReport(
             encoderName = chosen?.first?.name,
             encoderSupportsProfile = chosen != null,
             undecodable = undecodable,
             hardwareEncoder = chosen?.first?.hardware ?: false,
             encodeRotated = chosen?.second ?: false,
+            hdrUnsupported = hdrUnsupported,
         )
     }
 

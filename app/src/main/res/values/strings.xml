@@ -113,6 +113,7 @@
     <string name="rescue_paused_at">Stopped at %s</string>
     <string name="rescue_saved">%d%% saved</string>
     <string name="rescue_reason_clip">Your phone couldn\'t process a frame in clip %1$d. The first %2$s are saved.</string>
+    <string name="rescue_reason_hdr">Clip %1$d is HDR video, and this phone can\'t convert HDR to standard video. Remove the clip, or record it with HDR turned off.</string>
     <string name="rescue_reason_unknown">The export stopped and we don\'t know exactly why. Verified parts are saved.</string>
     <string name="rescue_copy_title">Fix just this clip</string>
     <string name="rescue_copy_body">Make a compatible copy of the clip for this export only. Your original stays untouched.</string>

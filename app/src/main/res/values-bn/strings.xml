@@ -98,6 +98,7 @@
     <string name="rescue_paused_at">%s এ থেমেছে</string>
     <string name="rescue_saved">%d%% সেভ হয়েছে</string>
     <string name="rescue_reason_clip">আপনার ফোন ক্লিপ %1$d এর একটি ফ্রেম প্রসেস করতে পারেনি। প্রথম %2$s সেভ আছে।</string>
+    <string name="rescue_reason_hdr">ক্লিপ %1$d HDR ভিডিও, আর এই ফোন HDR-কে সাধারণ ভিডিওতে বদলাতে পারে না। ক্লিপটি সরান, অথবা HDR বন্ধ রেখে রেকর্ড করুন।</string>
     <string name="rescue_reason_unknown">এক্সপোর্ট থেমে গেছে, ঠিক কেন তা জানা যায়নি। যাচাই করা অংশ সেভ আছে।</string>
     <string name="rescue_copy_title">শুধু এই ক্লিপটি ঠিক করুন</string>
     <string name="rescue_copy_body">শুধু এই এক্সপোর্টের জন্য ক্লিপটির একটি মানানসই কপি তৈরি হবে। মূল ক্লিপ অপরিবর্তিত থাকবে।</string>

@@ -99,6 +99,22 @@ class RescueScreenTest {
         compose.onNodeWithText("Share technical details").assertDoesNotExist()
     }
 
+    @Test
+    fun `an HDR clip the phone can't convert is named, with what to do`() = runBlocking<Unit> {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val db = RakhoDatabase.build(Room.inMemoryDatabaseBuilder(context, RakhoDatabase::class.java))
+        val graph = AppGraph(context, db)
+        val timeline = Timeline(clips = listOf(7L, 8, 9).mapIndexed { i, s -> Clip(ClipId("c$i"), SourceId("s$i"), 0, s * 30) })
+        val draft = graph.projects.create("p", "HDR", timeline)
+        graph.exports.startOrGet("hdr", "a1", "p", draft.revision.id, OutputProfile(width = 1080, height = 1920, videoBitrate = 12_000_000), 720, false)
+        graph.exports.apply("hdr", JobEvent.BeginChecks("a1"))
+        graph.exports.apply("hdr", JobEvent.Failed("a1", JobFailure(FailureKind.HDR_UNSUPPORTED, frame = 450, code = "video/hevc")))
+        compose.setContent { RakhoTheme { ExportScreen(graph, "hdr", onClose = {}, onOpenProject = {}) } }
+        compose.waitUntilAtLeastOneExists(hasText("HDR video", substring = true), TIMEOUT_MS)
+        compose.onNodeWithText("Clip 3 is HDR video, and this phone can't convert HDR to standard video. Remove the clip, or record it with HDR turned off.", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("couldn't process a frame", substring = true, useUnmergedTree = true).assertDoesNotExist()
+    }
+
     private companion object {
         const val TIMEOUT_MS = 10_000L
     }

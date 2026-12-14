@@ -121,7 +121,8 @@ private fun Rescue(graph: AppGraph, j: ExportJob, rate: FrameRate, onOpenProject
         value = frame?.let { f -> graph.projects.loadRevision(j.revisionId)?.second?.clipIndexAt(f)?.takeIf { it >= 0 } }
     }
     Text(
-        if (clip != null) stringResource(R.string.rescue_reason_clip, clip!! + 1, formatTimecode(j.verifiedFrames, rate))
+        if (clip != null && failure?.kind == FailureKind.HDR_UNSUPPORTED) stringResource(R.string.rescue_reason_hdr, clip!! + 1)
+        else if (clip != null) stringResource(R.string.rescue_reason_clip, clip!! + 1, formatTimecode(j.verifiedFrames, rate))
         else stringResource(R.string.rescue_reason_unknown),
         color = Rakho.Muted,
     )

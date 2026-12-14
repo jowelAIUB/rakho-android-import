@@ -43,7 +43,7 @@ if [ "${E2E_PULL:-1}" = "0" ]; then exit 0; fi
 
 # The test leaves its results in app-private storage; run-as reads them from the debug build.
 # Gradle is told to leave the app installed; otherwise its private files are gone by now.
-names="standard-1.mp4 standard-2.mp4 standard-3.mp4 rescued.mp4 portrait-720p.mp4 portrait-1080p.mp4 hdr-export.mp4"
+names="standard-1.mp4 standard-2.mp4 standard-3.mp4 rescued.mp4 portrait-720p.mp4 portrait-1080p.mp4"
 for name in $names rescue.json; do
   adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
 done
@@ -59,6 +59,11 @@ adb exec-out run-as "$pkg" cat files/e2e/orientation.json > "$out/orientation.js
 for name in $(python3 -c 'import json,sys; print(" ".join(c["file"] for c in json.load(open(sys.argv[1]))))' "$out/orientation.json"); do
   adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
 done
+# HDR (issue #65): the result says whether this device converted it; the export only exists then.
+adb exec-out run-as "$pkg" cat files/e2e/hdr-result.txt > "$out/hdr-result.txt"
+if head -1 "$out/hdr-result.txt" | grep -qx converted; then
+  adb exec-out run-as "$pkg" cat files/e2e/hdr-export.mp4 > "$out/hdr-export.mp4"
+fi
 adb shell getprop ro.build.version.sdk > "$out/sdk.txt"
 adb shell dumpsys media.player 2>/dev/null | grep -i "c2\.\|omx\." | head -20 > "$out/codecs.txt" || true
 ls -la "$out"

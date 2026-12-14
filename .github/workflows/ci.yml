@@ -290,8 +290,13 @@ jobs:
           # Written to a file first: without pipefail, "| tee" would hide the checker's exit status.
           python tools/fixture/orientation.py check-manifest evidence/orientation.json > evidence/orientation.txt || status=1
           tee -a "$GITHUB_STEP_SUMMARY" < evidence/orientation.txt
-          # HDR converted to SDR (issue #65): 8-bit, not tagged HDR, far from the washed-out picture.
-          python tools/fixture/hdr_check.py check evidence/hdr-export.mp4 --source fixtures/e2e/hdr-hlg.mp4 > evidence/hdr.txt || status=1
+          # HDR (issue #65). Where the device converted it: 8-bit, not tagged HDR, far from the
+          # washed-out picture. Where it can't, HdrExportTest asserted the early, clear failure.
+          if head -1 evidence/hdr-result.txt | grep -qx converted; then
+            python tools/fixture/hdr_check.py check evidence/hdr-export.mp4 --source fixtures/e2e/hdr-hlg.mp4 > evidence/hdr.txt || status=1
+          else
+            { echo "HDR: this emulator can't convert HDR; the export stopped before rendering:"; cat evidence/hdr-result.txt; } > evidence/hdr.txt
+          fi
           tee -a "$GITHUB_STEP_SUMMARY" < evidence/hdr.txt
           cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
           exit $status

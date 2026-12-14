@@ -166,6 +166,10 @@ class ExportCoordinator(
         val codecs = capabilities.check(profile, infos.values)
         val report = ExportReports.Context("checks", profile, codecs.encoderName, infos.values)
         if (!codecs.encoderSupportsProfile) return fail(jobId, attempt, JobFailure(FailureKind.ENCODER_UNAVAILABLE, code = profile.id), report)
+        // Before the decoder check: a compatibility copy needs the same HDR decode and tone mapping.
+        codecs.hdrUnsupported.firstOrNull()?.let { s ->
+            return fail(jobId, attempt, JobFailure(FailureKind.HDR_UNSUPPORTED, frame = firstFrameOf(timeline, s.id), code = s.videoMime), report)
+        }
         if (codecs.undecodable.isNotEmpty()) {
             if (!job.approvedCompatibilityCopy) return needInput(jobId, attempt, InputNeed.APPROVE_COMPATIBILITY_COPY,
                 JobFailure(FailureKind.DECODER_UNAVAILABLE, frame = firstFrameOf(timeline, codecs.undecodable.first().id)))
