@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -45,7 +46,8 @@ class ReorderEndToEndTest {
         compose.waitUntilAtLeastOneExists(hasTestTag("clip_0"), TIMEOUT_MS)
         compose.onNodeWithTag("clip_0").performClick()
         compose.waitUntilAtLeastOneExists(hasText("Move later") and hasClickAction(), TIMEOUT_MS)
-        compose.onNodeWithText("Move later").performClick()
+        // The clip toolbar scrolls sideways; Move later is past the screen's edge on a phone.
+        compose.onNodeWithText("Move later").performScrollTo().performClick()
 
         val swapped = listOf(before.clips[1], before.clips[0]) + before.clips.drop(2)
         val moved = awaitSaved(projectId) { it.clips == swapped }
