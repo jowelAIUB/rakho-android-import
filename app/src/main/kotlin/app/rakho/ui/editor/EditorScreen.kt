@@ -57,6 +57,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -88,7 +89,14 @@ internal enum class Tool { TRIM, VOLUME, MUSIC, LOOKS, CANVAS, EXPORT }
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExportStarted: (String) -> Unit) {
+fun EditorScreen(
+    graph: AppGraph,
+    projectId: String,
+    onBack: () -> Unit,
+    onExportStarted: (String) -> Unit,
+    /** False as soon as the editor starts leaving: its video layer goes at once, not after the fade. */
+    showPreview: Boolean = true,
+) {
     val vm: EditorViewModel = viewModel(key = projectId) { EditorViewModel(graph, projectId) }
     val s by vm.state.collectAsStateWithLifecycle()
     var tool by rememberSaveable { mutableStateOf<Tool?>(null) }
@@ -131,7 +139,11 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
         Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 24.dp), contentAlignment = Alignment.Center) {
             Box(Modifier.aspectRatio(aspect.widthRatio.toFloat() / aspect.heightRatio, matchHeightConstraintsFirst = true)
                 .background(Rakho.Surface, RoundedCornerShape(16.dp))) {
-                PlayerSurface(vm.player, Modifier.fillMaxSize())
+                if (showPreview) {
+                    PlayerSurface(vm.player, Modifier.fillMaxSize().testTag("editor_preview"))
+                } else {
+                    LaunchedEffect(Unit) { vm.player.pause() }
+                }
                 s.editing?.let { edit -> CaptionEditor(edit, onDone = vm::finishCaption, onCancel = vm::cancelCaption) }
                 if (s.previewUnavailable) {
                     Text(stringResource(R.string.preview_unavailable), color = Rakho.Muted,

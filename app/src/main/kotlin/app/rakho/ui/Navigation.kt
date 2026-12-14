@@ -1,5 +1,7 @@
 package app.rakho.ui
 
+import androidx.compose.animation.AnimatedContentScope
+import androidx.compose.animation.EnterExitState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
@@ -35,6 +37,15 @@ import app.rakho.ui.settings.SettingsScreen
 import app.rakho.ui.studio.StudioScreen
 import app.rakho.ui.theme.Rakho
 import app.rakho.ui.welcome.WelcomeScreen
+
+/**
+ * Whether this destination is, or is becoming, the shown screen: false from the first frame of its
+ * exit transition. The editor's video is a SurfaceView, a separate window layer that ignores the
+ * exit fade, so it would stay on top of the next screen until the fade ended. Screens with a
+ * SurfaceView remove it as soon as this turns false.
+ */
+@Composable
+internal fun AnimatedContentScope.isStaying(): Boolean = transition.targetState == EnterExitState.Visible
 
 /** Stable destinations. Editors and jobs are routed by ID so they reopen after process death. */
 object Routes {
@@ -109,7 +120,7 @@ fun RakhoNavHost(graph: AppGraph, startJob: String?, onLanguageChanged: () -> Un
             }
             composable(Routes.EDITOR) { e ->
                 EditorScreen(graph, e.arguments?.getString("projectId")!!, onBack = { nav.popBackStack() },
-                    onExportStarted = { nav.navigate(Routes.job(it)) })
+                    onExportStarted = { nav.navigate(Routes.job(it)) }, showPreview = isStaying())
             }
             composable(Routes.JOB) { e ->
                 ExportScreen(graph, e.arguments?.getString("jobId")!!, onClose = { nav.popBackStack() },
