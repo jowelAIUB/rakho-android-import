@@ -174,7 +174,7 @@ class ExportCoordinator(
                 if (!copy.isFile) {
                     val tmp = File(copy.path + ".part")
                     try {
-                        renderer.renderFull(RenderGraph({ uris.getValue(it) }, { infos.getValue(it).durationUs }).compatibilityCopy(s.id, profile), profile, tmp)
+                        renderer.renderFull(RenderGraph({ uris.getValue(it) }, { infos.getValue(it).durationUs }, isHdr = { infos[it]?.isHdr == true }).compatibilityCopy(s.id, profile), profile, tmp)
                     } catch (e: RenderException) {
                         tmp.delete()
                         return fail(jobId, attempt, JobFailure(FailureKind.DECODER_UNAVAILABLE, code = e.code.toString()),
@@ -183,7 +183,8 @@ class ExportCoordinator(
                     tmp.renameTo(copy)
                 }
                 uris[s.id] = Uri.fromFile(copy)
-                infos[s.id] = s.copy(videoMime = profile.videoMime, contentDigest = SectionVerifier.sha256(copy))
+                // The copy is SDR H.264: it must not be tone-mapped again (issue #65).
+                infos[s.id] = s.copy(videoMime = profile.videoMime, isHdr = false, contentDigest = SectionVerifier.sha256(copy))
             }
         }
         val plan = when (val p = planner.plan(timeline, infos, profile)) {
@@ -198,7 +199,8 @@ class ExportCoordinator(
         event(jobId, JobEvent.SectionVerified(attempt, reuse))
 
         // ---- Video ----------------------------------------------------------------------
-        val graph = RenderGraph({ uris.getValue(it) }, { infos.getValue(it).durationUs }, frameRates = { frameRates[it] })
+        val graph = RenderGraph({ uris.getValue(it) }, { infos.getValue(it).durationUs }, frameRates = { frameRates[it] },
+            isHdr = { infos[it]?.isHdr == true })
         val output = File(store.jobDir(jobId), OUTPUT)
         // Every export renders single-clip sections and joins them by remuxing. Emulator runs showed
         // Media3 occasionally showing a stale picture where two clips meet inside one composition,
@@ -386,7 +388,7 @@ class ExportCoordinator(
 
     companion object {
         /** Part of every section digest: bump when rendering output could change. */
-        const val RENDERER_VERSION = "media3-1.11.1-r2"
+        const val RENDERER_VERSION = "media3-1.11.1-r3"
         const val OUTPUT = "output.mp4"
     }
 }

@@ -160,4 +160,28 @@ class RenderGraphTest {
         val near = RenderGraph({ Uri.parse("file:///${it.value}.mp4") }, { sources.getValue(it).durationUs }, frameRates = { 31f })
         assertThat(drops(near.full(ntsc, profile, forExport = true).sequences[0].editedMediaItems[0].effects.videoEffects)).isEmpty()
     }
+
+    /** Clip 1 (source s1) is HDR; the rest are SDR. */
+    private val hdr = RenderGraph({ Uri.parse("file:///${it.value}.mp4") }, { sources.getValue(it).durationUs }, isHdr = { it == SourceId("s1") })
+
+    @Test
+    fun `HDR clips are tone-mapped to SDR with OpenGL in every export composition (issue 65)`() {
+        val toneMap = androidx.media3.transformer.Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL
+        val keep = androidx.media3.transformer.Composition.HDR_MODE_KEEP_HDR
+        for (section in plan(base).sections) {
+            val hdrClip = section.inputs.single().sourceId == SourceId("s1")
+            assertThat(hdr.section(base, section, profile).hdrMode).isEqualTo(if (hdrClip) toneMap else keep)
+        }
+        assertThat(hdr.full(base, profile, forExport = true).hdrMode).isEqualTo(toneMap)
+        assertThat(hdr.compatibilityCopy(SourceId("s1"), profile).hdrMode).isEqualTo(toneMap)
+        assertThat(hdr.compatibilityCopy(SourceId("s0"), profile).hdrMode).isEqualTo(keep)
+    }
+
+    @Test
+    fun `SDR projects and the preview keep Media3's default`() {
+        val keep = androidx.media3.transformer.Composition.HDR_MODE_KEEP_HDR
+        assertThat(plan(base).sections.map { graph.section(base, it, profile).hdrMode }.toSet()).containsExactly(keep)
+        assertThat(graph.full(base, profile, forExport = true).hdrMode).isEqualTo(keep)
+        assertThat(hdr.full(base, profile).hdrMode).isEqualTo(keep)
+    }
 }

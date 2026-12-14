@@ -11,14 +11,14 @@ remote=/data/local/tmp/rakho-fixture
 # E2E_CLASSES overrides them (app-module classes only, class or class#method, comma-separated:
 # a filter naming another module's class fails to load in the app's test APK). E2E_PULL=0 skips
 # pulling exported videos, for runs without export tests (Android 17, issue #56).
-classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest}
+classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest}
 
 mkdir -p "$out"
 tools/ci/wait_for_device.sh
 adb shell rm -rf "$remote"
 adb shell mkdir -p "$remote"
 adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$remote"/ > /dev/null
-for extra in "$fixture"/vfr.mp4 "$fixture"/fps60.mp4 "$fixture"/orient-*.mp4; do
+for extra in "$fixture"/vfr.mp4 "$fixture"/fps60.mp4 "$fixture"/orient-*.mp4 "$fixture"/hdr-hlg.mp4; do
   if [ -f "$extra" ]; then adb push "$extra" "$remote"/ > /dev/null; fi
 done
 
@@ -43,7 +43,7 @@ if [ "${E2E_PULL:-1}" = "0" ]; then exit 0; fi
 
 # The test leaves its results in app-private storage; run-as reads them from the debug build.
 # Gradle is told to leave the app installed; otherwise its private files are gone by now.
-names="standard-1.mp4 standard-2.mp4 standard-3.mp4 rescued.mp4 portrait-720p.mp4 portrait-1080p.mp4"
+names="standard-1.mp4 standard-2.mp4 standard-3.mp4 rescued.mp4 portrait-720p.mp4 portrait-1080p.mp4 hdr-export.mp4"
 for name in $names rescue.json; do
   adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"
 done

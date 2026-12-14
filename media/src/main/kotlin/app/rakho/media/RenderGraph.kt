@@ -45,6 +45,8 @@ class RenderGraph(
     private val typeface: Typeface = Typeface.DEFAULT,
     /** Each source's measured frame rate ([SourceInfo.frameRate]), or null if unknown. */
     private val frameRates: (SourceId) -> Float? = { null },
+    /** Whether each source is HDR ([SourceInfo.isHdr]): exports tone-map those to SDR (issue #65). */
+    private val isHdr: (SourceId) -> Boolean = { false },
 ) {
     /** A video-only composition for one section, with captions at absolute timeline frames. */
     fun section(timeline: Timeline, section: SectionPlan, profile: OutputProfile, extraEffects: List<Effect> = emptyList()): Composition {
@@ -63,6 +65,7 @@ class RenderGraph(
         )
         return Composition.Builder(EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO)).addItems(items).build())
             .setEffects(Effects(emptyList(), overlay + extraEffects))
+            .sdrFrom(section.inputs.map { it.sourceId })
             .build()
     }
 
@@ -82,7 +85,9 @@ class RenderGraph(
             OverlayEffect(ImmutableList.of<TextureOverlay>(CaptionOverlay(timeline.captions, profile.width, profile.height, timeline.rate, 0, typeface))),
         )
         val sequences = listOfNotNull(video, musicSequence(timeline))
-        return Composition.Builder(sequences).setEffects(Effects(emptyList(), overlay + extraEffects)).build()
+        return Composition.Builder(sequences).setEffects(Effects(emptyList(), overlay + extraEffects))
+            .apply { if (forExport) sdrFrom(timeline.clips.map { it.sourceId }) }
+            .build()
     }
 
     /**
@@ -112,7 +117,9 @@ class RenderGraph(
         val item = EditedMediaItem.Builder(MediaItem.fromUri(uris(source))).setDurationUs(durationsUs(source))
             .setEffects(Effects(emptyList(), listOf(Presentation.createForShortSide(minOf(profile.width, profile.height)))))
             .build()
-        return Composition.Builder(EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)).addItem(item).build()).build()
+        return Composition.Builder(EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)).addItem(item).build())
+            .sdrFrom(listOf(source))
+            .build()
     }
 
     private fun musicSequence(timeline: Timeline): EditedMediaItemSequence? {
@@ -141,6 +148,16 @@ class RenderGraph(
         val clip = frameRates(source) ?: return null
         return if (clip > project * HIGH_RATE_MARGIN) FrameDropEffect.createDefaultFrameDropEffect(project) else null
     }
+
+    /**
+     * Exports are SDR H.264 (the output profile), so HDR clips are tone-mapped with OpenGL: API 29+
+     * and the widest device support. Media3's default keeps HDR wherever the encoder can, which
+     * would make some phones' exports HDR and others' SDR; MediaCodec tone-mapping is only
+     * guaranteed on API 33+ phones that capture HDR. A phone that can't tone-map fails the export
+     * with an error, never with washed-out SDR. SDR-only compositions are left as they were.
+     */
+    private fun Composition.Builder.sdrFrom(sources: List<SourceId>): Composition.Builder =
+        if (sources.any(isHdr)) setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL) else this
 
     /** An item showing [startUs, endUs) of [source], with the source's full duration declared. */
     private fun item(source: SourceId, startUs: Long, endUs: Long): EditedMediaItem.Builder =

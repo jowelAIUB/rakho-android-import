@@ -207,7 +207,7 @@ jobs:
           disable-animations: true
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: tools/ci/wait_for_device.sh && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest
+          script: tools/ci/wait_for_device.sh && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest
       - name: Check the tests ran
         # Gradle reports success even when the APK never installed and no test ran (issue #77).
         run: >
@@ -259,6 +259,8 @@ jobs:
           for spec in 640x360:0 480x360:0 360x360:0 360x640:0 360x640:90 360x640:270 640x360:180; do
             python tools/fixture/orientation.py make "fixtures/e2e/orient-${spec%%:*}-r${spec##*:}.mp4" --size "${spec%%:*}" --rotation "${spec##*:}" --seconds 1
           done
+          # An HLG HDR clip, 10-bit HEVC BT.2020 (issue #65).
+          python tools/fixture/hdr_check.py make fixtures/e2e/hdr-hlg.mp4 --size 360x640 --seconds 2
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Standard and rescued exports on the emulator
@@ -288,6 +290,9 @@ jobs:
           # Written to a file first: without pipefail, "| tee" would hide the checker's exit status.
           python tools/fixture/orientation.py check-manifest evidence/orientation.json > evidence/orientation.txt || status=1
           tee -a "$GITHUB_STEP_SUMMARY" < evidence/orientation.txt
+          # HDR converted to SDR (issue #65): 8-bit, not tagged HDR, far from the washed-out picture.
+          python tools/fixture/hdr_check.py check evidence/hdr-export.mp4 --source fixtures/e2e/hdr-hlg.mp4 > evidence/hdr.txt || status=1
+          tee -a "$GITHUB_STEP_SUMMARY" < evidence/hdr.txt
           cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
           exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
