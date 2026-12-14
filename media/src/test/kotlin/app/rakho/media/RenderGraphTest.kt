@@ -227,4 +227,17 @@ class RenderGraphTest {
             .apply { isAccessible = true }.get(mix) as android.util.SparseArray<*>
         assertThat((1..6).all { (matrices.get(it) as androidx.media3.common.audio.ChannelMixingMatrix).isZero }).isTrue()
     }
+
+    @Test
+    fun `a clip without an audio track is silence of its exact length in the mix (issue 66)`() {
+        // Clip 3 (source s2, 9 s) has no audio track, like a screen recording.
+        val silent = RenderGraph({ Uri.parse("file:///${it.value}.mp4") }, { sources.getValue(it).durationUs }, hasAudio = { it != SourceId("s2") })
+        val items = silent.audio(base).sequences[0].editedMediaItems
+        assertThat(items).hasSize(5)
+        assertThat(items.map { it.mediaItem.localConfiguration?.uri?.toString() }).doesNotContain("file:///s2.mp4")
+        assertThat(items[2].durationUs).isEqualTo(9_000_000L)
+        // The clips around it still read their own audio.
+        assertThat(items[1].mediaItem.localConfiguration!!.uri.toString()).isEqualTo("file:///s1.mp4")
+        assertThat(items[3].mediaItem.localConfiguration!!.uri.toString()).isEqualTo("file:///s3.mp4")
+    }
 }

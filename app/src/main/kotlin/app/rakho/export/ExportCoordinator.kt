@@ -204,7 +204,8 @@ class ExportCoordinator(
 
         // ---- Video ----------------------------------------------------------------------
         val graph = RenderGraph({ uris.getValue(it) }, { infos.getValue(it).durationUs }, frameRates = { frameRates[it] },
-            isHdr = { infos[it]?.isHdr == true })
+            isHdr = { infos[it]?.isHdr == true },
+            hasAudio = { infos[it]?.hasAudio != false })
         val output = File(store.jobDir(jobId), OUTPUT)
         // Every export renders single-clip sections and joins them by remuxing. Emulator runs showed
         // Media3 occasionally showing a stale picture where two clips meet inside one composition,

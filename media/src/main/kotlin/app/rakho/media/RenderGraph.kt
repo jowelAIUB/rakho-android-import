@@ -48,6 +48,8 @@ class RenderGraph(
     private val frameRates: (SourceId) -> Float? = { null },
     /** Whether each source is HDR ([SourceInfo.isHdr]): exports tone-map those to SDR (issue #65). */
     private val isHdr: (SourceId) -> Boolean = { false },
+    /** Whether each source has an audio track ([SourceInfo.hasAudio]). */
+    private val hasAudio: (SourceId) -> Boolean = { true },
 ) {
     /** A video-only composition for one section, with captions at absolute timeline frames. */
     fun section(timeline: Timeline, section: SectionPlan, profile: OutputProfile, extraEffects: List<Effect> = emptyList()): Composition {
@@ -97,8 +99,16 @@ class RenderGraph(
      * so no AAC priming or padding is introduced at section joins.
      */
     fun audio(timeline: Timeline): Composition {
+        // A clip without an audio track (screen recordings, GIF conversions) is silence of exactly
+        // its length: as an item with its video removed it had nothing to load ("The asset loader
+        // has no audio or video track to output", issue #66). The sequence declares an audio track,
+        // so a project whose clips are all silent still gets one.
         val clips = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).apply {
             for (clip in timeline.clips) {
+                if (!hasAudio(clip.sourceId)) {
+                    addGap(timeline.rate.startUs(clip.frames))
+                    continue
+                }
                 addItem(
                     item(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate))
                         .setRemoveVideo(true)
