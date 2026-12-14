@@ -9,6 +9,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.audio.AudioProcessor
 import androidx.media3.common.audio.ChannelMixingAudioProcessor
 import androidx.media3.common.audio.ChannelMixingMatrix
+import androidx.media3.common.audio.SonicAudioProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.FrameDropEffect
 import androidx.media3.effect.OverlayEffect
@@ -77,7 +78,7 @@ class RenderGraph(
         // Declaring both track types makes Transformer generate silence for clips without audio.
         val video = EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_VIDEO, C.TRACK_TYPE_AUDIO)).addItems(timeline.clips.map { clip ->
             item(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate))
-                .setEffects(Effects(listOf(gain(if (clip.muted) 0f else clip.volume)),
+                .setEffects(Effects(audioChain(if (clip.muted) 0f else clip.volume),
                     listOfNotNull(dropToRate(timeline, clip.sourceId).takeIf { forExport }) + Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
                 .build()
         }).build()
@@ -101,7 +102,7 @@ class RenderGraph(
                 addItem(
                     item(clip.sourceId, clip.sourceStartUs, clip.sourceEndUs(timeline.rate))
                         .setRemoveVideo(true)
-                        .setEffects(Effects(listOf(gain(if (clip.muted) 0f else clip.volume)), emptyList()))
+                        .setEffects(Effects(audioChain(if (clip.muted) 0f else clip.volume), emptyList()))
                         .build(),
                 )
             }
@@ -129,7 +130,7 @@ class RenderGraph(
         val end = minOf(music.sourceStartUs + durationUs, durationsUs(music.sourceId))
         val item = item(music.sourceId, music.sourceStartUs, end)
             .setRemoveVideo(true)
-            .setEffects(Effects(listOf(gain(music.gain)), emptyList()))
+            .setEffects(Effects(audioChain(music.gain), emptyList()))
             .build()
         return EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO)).addItem(item).build()
     }
@@ -182,9 +183,29 @@ class RenderGraph(
                 if (canvas.fit == Fit.FILL) Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP else Presentation.LAYOUT_SCALE_TO_FIT,
             )
 
+        /** The one audio format every clip and the music reach the mixer in. */
+        const val MIX_SAMPLE_RATE = 48_000
+
+        /**
+         * Volume, then one format for everything entering the mixer: stereo at 48 kHz. Clips arrive
+         * as mono, stereo or 5.1 at 44.1 or 48 kHz; when the format changed between clips Media3
+         * had to reconfigure its audio input mid-sequence, and with a 0.1 s clip that failed
+         * ("AudioGraphInput reconfiguration", issue #66). Sonic is inactive when already 48 kHz.
+         */
+        fun audioChain(volume: Float): List<AudioProcessor> =
+            listOf(gain(volume), SonicAudioProcessor().apply { setOutputSampleRateHz(MIX_SAMPLE_RATE) })
+
+        /**
+         * Volume and a mix to stereo. Mono and stereo keep constant gain (mono plays at full level
+         * on both sides); 3 to 6 channels (5.1) use Media3's constant-power downmix, the only
+         * matrices it defines beyond those (createForConstantGain throws for 6 -> 2).
+         */
         fun gain(volume: Float): AudioProcessor = ChannelMixingAudioProcessor().apply {
             for (channels in 1..2) {
                 putChannelMixingMatrix(ChannelMixingMatrix.createForConstantGain(channels, 2).scaleBy(volume))
+            }
+            for (channels in 3..6) {
+                putChannelMixingMatrix(ChannelMixingMatrix.createForConstantPower(channels, 2).scaleBy(volume))
             }
         }
     }

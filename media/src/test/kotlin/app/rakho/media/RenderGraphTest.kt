@@ -77,7 +77,8 @@ class RenderGraphTest {
         assertThat(full.sequences[1].editedMediaItems.single().mediaItem.clippingConfiguration.endPositionUs).isEqualTo(40_000_000L)
         val audio = graph.audio(t)
         assertThat(audio.sequences[0].editedMediaItems.all { it.removeVideo }).isTrue()
-        assertThat(audio.sequences[0].editedMediaItems.all { it.effects.audioProcessors.size == 1 }).isTrue()
+        // Volume, then one mixer format (issue #66).
+        assertThat(audio.sequences[0].editedMediaItems.all { it.effects.audioProcessors.size == 2 }).isTrue()
         assertThat(graph.audio(base).sequences).hasSize(1)
     }
 
@@ -183,5 +184,47 @@ class RenderGraphTest {
         assertThat(plan(base).sections.map { graph.section(base, it, profile).hdrMode }.toSet()).containsExactly(keep)
         assertThat(graph.full(base, profile, forExport = true).hdrMode).isEqualTo(keep)
         assertThat(hdr.full(base, profile).hdrMode).isEqualTo(keep)
+    }
+
+    /** Runs Media3's own configure() through a chain, as the audio graph does; inactive steps pass through. */
+    private fun outputOf(chain: List<androidx.media3.common.audio.AudioProcessor>, sampleRate: Int, channels: Int): Pair<Int, Int> {
+        var format = androidx.media3.common.audio.AudioProcessor.AudioFormat(sampleRate, channels, C.ENCODING_PCM_16BIT)
+        for (p in chain) {
+            val out = p.configure(format)
+            if (p.isActive) format = out
+        }
+        return format.sampleRate to format.channelCount
+    }
+
+    @Test
+    fun `every clip's audio reaches the mixer as 48 kHz stereo, whatever it was (issue 66)`() {
+        // The formats phones and messengers deliver. A change between clips made Media3 reconfigure
+        // its audio input mid-sequence, which failed with a 0.1 s clip on both emulators.
+        for ((rate, channels) in listOf(44_100 to 1, 48_000 to 6, 44_100 to 2, 48_000 to 2, 32_000 to 1, 48_000 to 4)) {
+            assertThat(outputOf(RenderGraph.audioChain(0.8f), rate, channels)).isEqualTo(48_000 to 2)
+        }
+    }
+
+    @Test
+    fun `mono and stereo keep their level, 5_1 is downmixed with constant power`() {
+        val mix = RenderGraph.gain(1f) as androidx.media3.common.audio.ChannelMixingAudioProcessor
+        val matrices = androidx.media3.common.audio.ChannelMixingAudioProcessor::class.java.getDeclaredField("matrixByInputChannelCount")
+            .apply { isAccessible = true }.get(mix) as android.util.SparseArray<*>
+        val mono = matrices.get(1) as androidx.media3.common.audio.ChannelMixingMatrix
+        assertThat(mono.getMixingCoefficient(0, 0)).isEqualTo(1f)
+        assertThat(mono.getMixingCoefficient(0, 1)).isEqualTo(1f)
+        val five = matrices.get(6) as androidx.media3.common.audio.ChannelMixingMatrix
+        assertThat(five.outputChannelCount).isEqualTo(2)
+        assertThat(five.getMixingCoefficient(0, 0)).isEqualTo(1f) // front left to left
+        assertThat(five.getMixingCoefficient(2, 0)).isWithin(1e-4f).of(0.7071f) // centre at -3 dB
+    }
+
+    @Test
+    fun `a muted clip still reaches the mixer in the mixer's format, silent`() {
+        assertThat(outputOf(RenderGraph.audioChain(0f), 44_100, 6)).isEqualTo(48_000 to 2)
+        val mix = RenderGraph.gain(0f) as androidx.media3.common.audio.ChannelMixingAudioProcessor
+        val matrices = androidx.media3.common.audio.ChannelMixingAudioProcessor::class.java.getDeclaredField("matrixByInputChannelCount")
+            .apply { isAccessible = true }.get(mix) as android.util.SparseArray<*>
+        assertThat((1..6).all { (matrices.get(it) as androidx.media3.common.audio.ChannelMixingMatrix).isZero }).isTrue()
     }
 }
