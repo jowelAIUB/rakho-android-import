@@ -1,2 +1,2 @@
 numpy>=2.0,<3
-Pillow>=11.0,<14  # requires libraqm for Bengali shaping
+Pillow>=13.0.0,<14  # requires libraqm for Bengali shaping
