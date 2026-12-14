@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import app.rakho.settings.Preferences
@@ -28,7 +29,8 @@ class AppSmokeTest {
     fun firstRunReachesStudio() {
         val prefs = Preferences(ApplicationProvider.getApplicationContext())
         if (!prefs.onboarded) {
-            compose.onNodeWithText("Start creating").assertIsDisplayed().performClick()
+            // Welcome scrolls; on a small screen the button is below the language list (issue #101).
+            compose.onNodeWithText("Start creating").performScrollTo().assertIsDisplayed().performClick()
         }
         compose.onNodeWithText("New project").assertIsDisplayed()
         compose.onNodeWithText("Free export · No watermark").assertIsDisplayed()
