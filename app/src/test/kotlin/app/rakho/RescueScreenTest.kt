@@ -100,7 +100,7 @@ class RescueScreenTest {
     }
 
     @Test
-    fun `an HDR clip the phone can't convert is named, with what to do`() = runBlocking<Unit> {
+    fun `an HDR clip the phone can't convert is named, with what to do`(): Unit = runBlocking {
         val context = ApplicationProvider.getApplicationContext<android.content.Context>()
         val db = RakhoDatabase.build(Room.inMemoryDatabaseBuilder(context, RakhoDatabase::class.java))
         val graph = AppGraph(context, db)
