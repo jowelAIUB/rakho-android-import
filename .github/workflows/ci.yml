@@ -207,7 +207,7 @@ jobs:
           disable-animations: true
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: tools/ci/wait_for_device.sh && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest,app.rakho.AudioEdgeExportTest,app.rakho.SmallerFileExportTest
+          script: tools/ci/wait_for_device.sh && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest,app.rakho.AudioEdgeExportTest,app.rakho.SmallerFileExportTest,app.rakho.TimelineThumbnailsTest
       - name: Check the tests ran
         # Gradle reports success even when the APK never installed and no test ran (issue #77).
         run: >

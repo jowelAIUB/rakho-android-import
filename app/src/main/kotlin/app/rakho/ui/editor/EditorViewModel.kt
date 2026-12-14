@@ -54,7 +54,8 @@ data class EditorState(
     val missingSources: Set<SourceId> = emptySet(),
     val playhead: Long = 0,
     val playing: Boolean = false,
-    val selected: Int = 0,
+    /** The clip tapped on the timeline, whose tools are showing; null shows the main tools (issue #36). */
+    val selected: Int? = null,
     val canUndo: Boolean = false,
     val canRedo: Boolean = false,
     val save: SaveStatus = SaveStatus.SAVED,
@@ -65,7 +66,12 @@ data class EditorState(
     val previewUnavailable: Boolean = false,
     /** Length in frames of the clip just trimmed, for the "Clip trimmed to …" message with Undo. */
     val trimmedTo: Long? = null,
+    /** The clip edit just made, for its confirmation with Undo (issue #36). */
+    val done: EditDone? = null,
 )
+
+/** Clip edits confirmed with a short message and Undo. */
+enum class EditDone { SPLIT, DELETED, MUTED, UNMUTED }
 
 /**
  * Screens 05–12. Every committed edit is saved as a new revision before "Saved locally"
@@ -145,7 +151,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
             while (isActive) {
                 val t = _state.value.timeline
                 val frame = t.rate.frameAt(player.currentPosition.coerceAtLeast(0) * 1000).coerceAtMost((t.durationFrames - 1).coerceAtLeast(0))
-                _state.update { it.copy(playhead = frame, selected = t.clipIndexAt(frame).coerceAtLeast(0)) }
+                _state.update { it.copy(playhead = frame) }
                 delay(50)
             }
         }
@@ -159,22 +165,47 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
         val t = _state.value.timeline
         val f = frame.coerceIn(0, (t.durationFrames - 1).coerceAtLeast(0))
         player.seekTo(t.rate.startUs(f) / 1000)
-        _state.update { it.copy(playhead = f, selected = t.clipIndexAt(f).coerceAtLeast(0)) }
+        _state.update { it.copy(playhead = f) }
     }
 
     fun step(frames: Long) = seek(_state.value.playhead + frames)
 
-    fun select(index: Int) {
-        val t = _state.value.timeline
-        if (index in t.clips.indices) seek(t.clipRange(index).start)
+    /** Selects the clip at [index] for its tools, or clears the selection. The playhead stays put. */
+    fun select(index: Int?) = _state.update { it.copy(selected = index?.takeIf { i -> i in it.timeline.clips.indices }) }
+
+    /** The timeline's thumbnails: decoded one at a time off the main thread, bounded cache. */
+    val thumbnails = ThumbnailCache(RetrieverFrameDecoder(graph.appContext) { uris[it] })
+
+    /** Whether Split can cut the selected clip: the playhead is inside it, not on its first frame. */
+    fun canSplit(s: EditorState = _state.value): Boolean {
+        val i = s.selected ?: return false
+        val r = s.timeline.clipRange(i)
+        return s.playhead > r.start && s.playhead < r.end
     }
 
     // ---- Edits ---------------------------------------------------------------------------
 
-    private val selectedClip: ClipId? get() = _state.value.timeline.clips.getOrNull(_state.value.selected)?.id
+    private val selectedClip: ClipId? get() = _state.value.selected?.let { _state.value.timeline.clips.getOrNull(it) }?.id
 
-    fun split() = apply("split") { editor.split(it, _state.value.playhead) }
-    fun delete() = selectedClip?.let { id -> apply("delete clip") { editor.removeClip(it, id) } }
+    /** Cuts the selected clip at the playhead; the first part stays selected. */
+    fun split() {
+        if (!canSplit()) return
+        if (apply("split") { editor.split(it, _state.value.playhead) }) _state.update { it.copy(done = EditDone.SPLIT) }
+    }
+
+    fun delete() {
+        val id = selectedClip ?: return
+        if (apply("delete clip") { editor.removeClip(it, id) }) _state.update { it.copy(selected = null, done = EditDone.DELETED) }
+    }
+
+    fun toggleMute() {
+        val clip = _state.value.selected?.let { _state.value.timeline.clips.getOrNull(it) } ?: return
+        if (apply("mute") { editor.setVolume(it, clip.id, clip.volume, !clip.muted) }) {
+            _state.update { it.copy(done = if (clip.muted) EditDone.UNMUTED else EditDone.MUTED) }
+        }
+    }
+
+    fun dismissDone() = _state.update { it.copy(done = null) }
     /** The source behind a clip, for the trim view's own preview and filmstrip. */
     fun sourceUri(id: SourceId): Uri? = uris[id]
 
@@ -183,7 +214,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
      * the playhead on its first frame and reports the new length so the editor can offer Undo.
      */
     fun applyTrim(selection: TrimSelection) {
-        val index = _state.value.selected
+        val index = _state.value.selected ?: return
         val clip = _state.value.timeline.clips.getOrNull(index) ?: return
         val durationUs = _state.value.sources[clip.sourceId]?.durationUs ?: return
         val (startUs, frames) = selection.toEdit(_state.value.timeline.rate, durationUs)
@@ -195,7 +226,9 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
 
     fun dismissTrimmed() = _state.update { it.copy(trimmedTo = null) }
     fun setVolume(volume: Float, muted: Boolean) = selectedClip?.let { id -> apply("volume") { editor.setVolume(it, id, volume, muted) } }
-    fun setLook(look: Look?, all: Boolean) = selectedClip?.let { id -> apply("look") { editor.setLook(it, id, look, all) } }
+    /** Sets the selected clip's look, or every clip's when [all] or when no clip is selected. */
+    fun setLook(look: Look?, all: Boolean) =
+        (selectedClip ?: _state.value.timeline.clips.firstOrNull()?.id)?.let { id -> apply("look") { editor.setLook(it, id, look, all || selectedClip == null) } }
     fun setCanvas(canvas: Canvas) = apply("canvas") { editor.setCanvas(it, canvas) }
     fun addCaption(text: String, seconds: Float) = apply("caption") {
         val start = _state.value.playhead
@@ -228,7 +261,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
     }
 
     fun undo() {
-        _state.update { it.copy(trimmedTo = null) }
+        _state.update { it.copy(trimmedTo = null, done = null) }
         move(history.undo(), "undo")
     }
     fun redo() = move(history.redo(), "redo")
@@ -254,6 +287,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
         history = next
         _state.update {
             it.copy(timeline = next.current, canUndo = next.canUndo, canRedo = next.canRedo, effects = effects, rejection = null,
+                selected = it.selected?.takeIf { i -> i in next.current.clips.indices },
                 save = SaveStatus.SAVING, playhead = it.playhead.coerceAtMost((next.current.durationFrames - 1).coerceAtLeast(0)))
         }
         refreshPreview()
@@ -317,6 +351,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
 
     override fun onCleared() {
         ticker?.cancel()
+        thumbnails.close()
         player.release()
     }
 

@@ -83,7 +83,7 @@ import app.rakho.ui.ValueSlider
 import app.rakho.ui.formatBytes
 import app.rakho.ui.theme.Rakho
 
-private enum class Tool { TRIM, AUDIO, CAPTIONS, LOOKS, CANVAS, EXPORT }
+internal enum class Tool { TRIM, AUDIO, CAPTIONS, LOOKS, CANVAS, EXPORT }
 
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
@@ -100,6 +100,7 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
 
     val snackbar = remember { SnackbarHostState() }
     TrimmedNotice(s.trimmedTo, t.rate, snackbar, onUndo = vm::undo, onDismiss = vm::dismissTrimmed)
+    DoneNotice(s.done, snackbar, onUndo = vm::undo, onDismiss = vm::dismissDone)
 
     Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(Rakho.Canvas)) {
@@ -145,11 +146,8 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
             IconButton(vm::togglePlay) { Icon(Icons.Filled.PlayArrow, stringResource(if (s.playing) R.string.pause else R.string.play)) }
             IconButton({ vm.step(1) }) { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, stringResource(R.string.frame_forward)) }
         }
-        if (t.durationFrames > 0) {
-            ValueSlider(s.playhead.toFloat(), { vm.seek(it.toLong()) }, 0f..(t.durationFrames - 1).coerceAtLeast(1).toFloat(),
-                Modifier.padding(horizontal = 16.dp))
-        }
-        TimelineStrip(s, vm::select)
+        EditorTimeline(t, s.playhead, s.selected, s.missingSources, vm.thumbnails::get,
+            onScrub = vm::seek, onSelect = vm::select, onCaptions = { tool = Tool.CAPTIONS }, onMusic = { tool = Tool.AUDIO })
 
         s.effects?.let { e ->
             val n = e.trimmedCaptions.size + e.removedCaptions.size + e.shiftedCaptions.size
@@ -161,16 +159,7 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
                 modifier = Modifier.padding(horizontal = 16.dp).clickable { vm.dismissMessages() })
         }
 
-        // Tool row; scrolls on narrow screens
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            ToolButton(stringResource(R.string.tool_split)) { vm.split() }
-            ToolButton(stringResource(R.string.tool_trim)) { tool = Tool.TRIM }
-            ToolButton(stringResource(R.string.tool_audio)) { tool = Tool.AUDIO }
-            ToolButton(stringResource(R.string.tool_captions)) { tool = Tool.CAPTIONS }
-            ToolButton(stringResource(R.string.tool_looks)) { tool = Tool.LOOKS }
-            ToolButton(stringResource(R.string.tool_canvas)) { tool = Tool.CANVAS }
-            ToolButton(stringResource(R.string.tool_delete)) { vm.delete() }
-        }
+        EditorTools(s, vm.canSplit(s), open = { tool = it }, vm)
     }
     SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(16.dp))
     if (tool == Tool.TRIM) {
@@ -207,41 +196,61 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
 }
 
 @Composable
-private fun ToolButton(label: String, onClick: () -> Unit) {
-    TextButton(onClick, Modifier.height(56.dp).background(Rakho.Raised, RoundedCornerShape(16.dp))) {
-        Text(label, color = Rakho.Text)
+private fun ToolButton(label: String, enabled: Boolean = true, onClick: () -> Unit) {
+    TextButton(onClick, Modifier.height(56.dp).background(Rakho.Raised, RoundedCornerShape(16.dp)), enabled = enabled) {
+        Text(label, color = if (enabled) Rakho.Text else Rakho.Muted)
     }
 }
 
-/** Clip and caption tracks. Widths are proportional to duration; each clip is a labelled, selectable target. */
+/**
+ * The tools under the timeline (issue #36): a selected clip's own tools, or with nothing selected
+ * the project's. Scrolls sideways on narrow phones and at large text sizes.
+ */
 @Composable
-private fun TimelineStrip(s: EditorState, onSelect: (Int) -> Unit) {
-    val t = s.timeline
-    val pxPerFrame = 0.6f
-    Column(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-            t.clips.forEachIndexed { i, c ->
-                val selected = i == s.selected
-                val label = "${i + 1} · ${formatTimecode(c.frames, t.rate)}"
-                Box(Modifier.width((c.frames * pxPerFrame).coerceAtLeast(48f).dp).height(56.dp)
-                    .background(if (s.missingSources.contains(c.sourceId)) Rakho.Warning else Rakho.Raised, RoundedCornerShape(8.dp))
-                    .then(if (selected) Modifier.border(2.dp, Rakho.Action, RoundedCornerShape(8.dp)) else Modifier)
-                    .clickable { onSelect(i) }
-                    .semantics { contentDescription = label; this.selected = selected }
-                    .padding(6.dp)) {
-                    Text(label, style = MaterialTheme.typography.labelSmall)
-                }
-            }
+private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit, vm: EditorViewModel) {
+    val clip = s.selected?.let { s.timeline.clips.getOrNull(it) }
+    if (clip == null && s.timeline.clips.isNotEmpty()) {
+        Text(stringResource(R.string.timeline_hint), style = MaterialTheme.typography.labelMedium, color = Rakho.Muted,
+            modifier = Modifier.padding(horizontal = 16.dp))
+    }
+    if (clip != null && !canSplit) {
+        Text(stringResource(R.string.split_hint), style = MaterialTheme.typography.labelMedium, color = Rakho.Muted,
+            modifier = Modifier.padding(horizontal = 16.dp))
+    }
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (clip != null) {
+            ToolButton(stringResource(R.string.tool_trim)) { open(Tool.TRIM) }
+            ToolButton(stringResource(R.string.tool_split), enabled = canSplit) { vm.split() }
+            ToolButton(stringResource(R.string.tool_volume)) { open(Tool.AUDIO) }
+            ToolButton(stringResource(if (clip.muted) R.string.tool_unmute else R.string.tool_mute)) { vm.toggleMute() }
+            ToolButton(stringResource(R.string.tool_looks)) { open(Tool.LOOKS) }
+            ToolButton(stringResource(R.string.tool_delete)) { vm.delete() }
+            ToolButton(stringResource(R.string.tool_done)) { vm.select(null) }
+        } else {
+            ToolButton(stringResource(R.string.tool_audio)) { open(Tool.AUDIO) }
+            ToolButton(stringResource(R.string.tool_captions)) { open(Tool.CAPTIONS) }
+            ToolButton(stringResource(R.string.tool_looks), enabled = s.timeline.clips.isNotEmpty()) { open(Tool.LOOKS) }
+            ToolButton(stringResource(R.string.tool_canvas)) { open(Tool.CANVAS) }
         }
-        Spacer(Modifier.height(4.dp))
-        Box(Modifier.width((t.durationFrames * pxPerFrame).dp).height(28.dp)) {
-            for (cap in t.captions) {
-                Box(Modifier.padding(start = (cap.range.start * pxPerFrame).dp).width((cap.range.length * pxPerFrame).coerceAtLeast(24f).dp)
-                    .height(28.dp).background(Rakho.Caption.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 4.dp)) {
-                    Text(cap.text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
-                }
-            }
-        }
+    }
+}
+
+/** "Clip split · Undo" and the like after each clip edit; goes away by itself otherwise. */
+@Composable
+internal fun DoneNotice(done: EditDone?, host: SnackbarHostState, onUndo: () -> Unit, onDismiss: () -> Unit) {
+    val message = done?.let {
+        stringResource(when (it) {
+            EditDone.SPLIT -> R.string.done_split
+            EditDone.DELETED -> R.string.done_deleted
+            EditDone.MUTED -> R.string.done_muted
+            EditDone.UNMUTED -> R.string.done_unmuted
+        })
+    }
+    val undo = stringResource(R.string.undo)
+    LaunchedEffect(done) {
+        if (message == null) return@LaunchedEffect
+        val result = host.showSnackbar(message, actionLabel = undo, duration = SnackbarDuration.Short)
+        if (result == SnackbarResult.ActionPerformed) onUndo() else onDismiss()
     }
 }
 
@@ -249,7 +258,7 @@ private fun TimelineStrip(s: EditorState, onSelect: (Int) -> Unit) {
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AudioSheet(s: EditorState, vm: EditorViewModel) {
-    val clip = s.timeline.clips.getOrNull(s.selected)
+    val clip = s.selected?.let { s.timeline.clips.getOrNull(it) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let(vm::pickMusic) }
     Text(stringResource(R.string.tool_audio), style = MaterialTheme.typography.titleLarge)
     val music = s.timeline.music
@@ -301,7 +310,8 @@ private fun CaptionSheet(s: EditorState, vm: EditorViewModel) {
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LookSheet(s: EditorState, vm: EditorViewModel, done: () -> Unit) {
-    val clip = s.timeline.clips.getOrNull(s.selected) ?: return
+    // A selected clip's look, or with none selected the first clip's, applied to every clip.
+    val clip = (s.selected?.let { s.timeline.clips.getOrNull(it) } ?: s.timeline.clips.firstOrNull()) ?: return
     var preset by remember(clip.id) { mutableStateOf(clip.look?.preset) }
     var intensity by remember(clip.id) { mutableFloatStateOf(clip.look?.intensity ?: 0.6f) }
     var all by remember { mutableStateOf(false) }
@@ -312,9 +322,11 @@ private fun LookSheet(s: EditorState, vm: EditorViewModel, done: () -> Unit) {
     }
     Text(stringResource(R.string.look_intensity))
     ValueSlider(intensity, { intensity = it }, 0f..1f)
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(all, { all = it })
-        Text(stringResource(R.string.look_all))
+    if (s.selected != null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(all, { all = it })
+            Text(stringResource(R.string.look_all))
+        }
     }
     PrimaryButton(stringResource(R.string.apply), { vm.setLook(preset?.let { Look(it, intensity) }, all); done() })
 }

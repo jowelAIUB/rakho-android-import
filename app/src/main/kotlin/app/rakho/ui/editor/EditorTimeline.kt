@@ -1,0 +1,224 @@
+package app.rakho.ui.editor
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import app.rakho.R
+import app.rakho.domain.layout.Filmstrip
+import app.rakho.domain.layout.Tile
+import app.rakho.domain.layout.TimelineScale
+import app.rakho.domain.model.SourceId
+import app.rakho.domain.model.Timeline
+import app.rakho.domain.time.formatTimecode
+import app.rakho.ui.theme.Rakho
+
+/**
+ * The editor's timeline (issue #36): each clip as a filmstrip of its own frames, captions and
+ * music in rows beneath, under a fixed centre playhead. Dragging the timeline scrubs the
+ * preview; while playing, the timeline scrolls with the playhead. Tapping a clip selects it;
+ * tapping anywhere else clears the selection.
+ *
+ * @param thumbnail a small frame of a source at a time, or null; called off the main thread.
+ */
+@Composable
+internal fun EditorTimeline(
+    timeline: Timeline,
+    playhead: Long,
+    selected: Int?,
+    missing: Set<SourceId>,
+    thumbnail: suspend (SourceId, Long) -> ImageBitmap?,
+    onScrub: (Long) -> Unit,
+    onSelect: (Int?) -> Unit,
+    onCaptions: () -> Unit,
+    onMusic: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scale = TimelineScale(DP_PER_FRAME)
+    val density = LocalDensity.current
+    val pxPerDp = density.density
+    val scroll = rememberScrollState()
+    val dragged by scroll.interactionSource.collectIsDraggedAsState()
+    // True from the user's first drag until the timeline stops moving (a fling included):
+    // only then does scrolling move the playhead. Otherwise the playhead moves the timeline.
+    var userDriven by remember { mutableStateOf(false) }
+    val latestDuration by rememberUpdatedState(timeline.durationFrames)
+    val scrub by rememberUpdatedState(onScrub)
+    LaunchedEffect(dragged) { if (dragged) userDriven = true }
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.isScrollInProgress to dragged }.collect { (moving, drag) -> if (!moving && !drag) userDriven = false }
+    }
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.value }.collect { px -> if (userDriven) scrub(scale.frameAt(px / pxPerDp, latestDuration)) }
+    }
+    LaunchedEffect(playhead, userDriven, timeline.durationFrames) {
+        if (!userDriven) {
+            val target = (scale.offsetOf(playhead) * pxPerDp).toInt()
+            if (target != scroll.value) scroll.scrollTo(target)
+        }
+    }
+    val noRipple = remember { MutableInteractionSource() }
+
+    BoxWithConstraints(modifier.fillMaxWidth().clickable(noRipple, indication = null) { onSelect(null) }.testTag("timeline")) {
+        val half = maxWidth / 2
+        val viewportPx = constraints.maxWidth
+        // Which half-screen the timeline is scrolled to: thumbnails are loaded around it, and the
+        // layout recomposes only when it changes, not on every pixel of a scroll.
+        val step = (viewportPx / 2).coerceAtLeast(1)
+        val window by remember(step) { derivedStateOf { scroll.value / step } }
+        val near = (window * step).toFloat()
+        Column(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(vertical = 8.dp)) {
+            // Clips
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(half))
+                var startDp = 0f
+                timeline.clips.forEachIndexed { i, clip ->
+                    val width = scale.offsetOf(clip.frames)
+                    val left = startDp
+                    startDp += width
+                    // Thumbnails only for clips near the screen, so a long project doesn't decode everything.
+                    val visible = left * pxPerDp < near + viewportPx * 2f &&
+                        (left + width) * pxPerDp > near - viewportPx * 1.5f
+                    ClipStrip(
+                        index = i,
+                        label = "${i + 1} · ${formatTimecode(clip.frames, timeline.rate)}",
+                        width = width.dp,
+                        selected = i == selected,
+                        missing = clip.sourceId in missing,
+                        muted = clip.muted,
+                        tiles = if (visible) Filmstrip.tiles(width, TILE_DP, clip.sourceStartUs, timeline.rate.startUs(clip.frames)) else emptyList(),
+                        source = clip.sourceId,
+                        thumbnail = thumbnail,
+                        onClick = { onSelect(i) },
+                    )
+                }
+                Spacer(Modifier.width(half))
+            }
+            Spacer(Modifier.height(4.dp))
+            // Captions
+            val total = scale.offsetOf(timeline.durationFrames).dp
+            Row {
+                Spacer(Modifier.width(half))
+                Box(Modifier.width(total).height(ROW_HEIGHT).clickable(onClick = onCaptions)
+                    .semantics { contentDescription = "captions" }.testTag("timeline_captions")) {
+                    for (cap in timeline.captions) {
+                        Box(Modifier.offset(x = scale.offsetOf(cap.range.start).dp).width(scale.offsetOf(cap.range.length).dp.coerceAtLeast(16.dp))
+                            .fillMaxHeight().background(Rakho.Caption.copy(alpha = 0.3f), RoundedCornerShape(6.dp)).padding(horizontal = 4.dp),
+                            contentAlignment = Alignment.CenterStart) {
+                            Text(cap.text, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                        }
+                    }
+                }
+                Spacer(Modifier.width(half))
+            }
+            Spacer(Modifier.height(4.dp))
+            // Music
+            timeline.music?.let {
+                Row {
+                    Spacer(Modifier.width(half))
+                    Box(Modifier.width(total).height(ROW_HEIGHT).background(Rakho.Action.copy(alpha = 0.18f), RoundedCornerShape(6.dp))
+                        .clickable(onClick = onMusic).padding(horizontal = 6.dp).testTag("timeline_music"),
+                        contentAlignment = Alignment.CenterStart) {
+                        Text(stringResource(R.string.timeline_music), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                    Spacer(Modifier.width(half))
+                }
+            }
+        }
+        // The fixed centre playhead, over every row.
+        Box(Modifier.matchParentSize(), contentAlignment = Alignment.TopCenter) {
+            Box(Modifier.width(2.dp).fillMaxHeight().background(Rakho.Text).testTag("playhead"))
+        }
+    }
+}
+
+@Composable
+private fun ClipStrip(
+    index: Int,
+    label: String,
+    width: Dp,
+    selected: Boolean,
+    missing: Boolean,
+    muted: Boolean,
+    tiles: List<Tile>,
+    source: SourceId,
+    thumbnail: suspend (SourceId, Long) -> ImageBitmap?,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(8.dp)
+    val mutedLabel = if (muted) stringResource(R.string.timeline_muted) else null
+    Box(
+        Modifier.width(width).height(CLIP_HEIGHT).padding(horizontal = 1.dp).clip(shape)
+            .background(if (missing) Rakho.Warning else Rakho.Raised)
+            .then(if (selected) Modifier.border(3.dp, Rakho.Action, shape) else Modifier)
+            .clickable(onClick = onClick)
+            .semantics {
+                contentDescription = listOfNotNull(label, mutedLabel).joinToString(", ")
+                this.selected = selected
+            }
+            .testTag("clip_$index"),
+    ) {
+        Row(Modifier.fillMaxHeight()) {
+            for (tile in tiles) {
+                val image by produceState<ImageBitmap?>(null, source, tile.sourceUs) { value = thumbnail(source, tile.sourceUs) }
+                Box(Modifier.width(tile.width.dp).fillMaxHeight()) {
+                    image?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxWidth().fillMaxHeight()) }
+                }
+            }
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Rakho.Text, maxLines = 1,
+            modifier = Modifier.padding(4.dp).background(Rakho.Canvas.copy(alpha = 0.6f), RoundedCornerShape(4.dp)).padding(horizontal = 4.dp))
+        if (muted) {
+            Text(stringResource(R.string.timeline_muted), style = MaterialTheme.typography.labelSmall, color = Rakho.Warning, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomStart).padding(4.dp).background(Rakho.Canvas.copy(alpha = 0.6f), RoundedCornerShape(4.dp))
+                    .padding(horizontal = 4.dp))
+        }
+    }
+}
+
+/** 1 dp per frame: 30 dp a second, so a 10 s clip is about one phone width. */
+private const val DP_PER_FRAME = 1f
+private const val TILE_DP = 40f
+private val CLIP_HEIGHT = 64.dp
+private val ROW_HEIGHT = 28.dp

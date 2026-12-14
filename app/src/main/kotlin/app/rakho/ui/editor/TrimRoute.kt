@@ -45,8 +45,7 @@ private val SelectionSaver = listSaver<TrimSelection, Long>(
 @OptIn(UnstableApi::class)
 @Composable
 internal fun TrimRoute(vm: EditorViewModel, s: EditorState, onClose: () -> Unit) {
-    val index = s.selected
-    val clip = s.timeline.clips.getOrNull(index)
+    val clip = s.selected?.let { s.timeline.clips.getOrNull(it) }
     val info = clip?.let { s.sources[it.sourceId] }
     if (clip == null || info == null) {
         LaunchedEffect(Unit) { onClose() }
@@ -79,7 +78,7 @@ internal fun TrimRoute(vm: EditorViewModel, s: EditorState, onClose: () -> Unit)
 
     val thumbnails = rememberFilmstrip(context, uri, info)
     TrimScreen(
-        title = stringResource(R.string.trim_title, index + 1),
+        title = stringResource(R.string.trim_title, s.selected + 1),
         rate = rate,
         selection = selection,
         aspect = displayAspect(info),
