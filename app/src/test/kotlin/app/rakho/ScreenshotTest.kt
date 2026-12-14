@@ -180,7 +180,8 @@ class ScreenshotTest(private val variant: Variant) {
     fun exportFailedWithRescue() {
         val job = seedJob("fail", true, JobEvent.BeginChecks("a1"), JobEvent.ChecksPassed("a1"), JobEvent.SectionVerified("a1", 960),
             JobEvent.Failed("a1", JobFailure(FailureKind.DECODE_ERROR, frame = 1020)))
-        shot("export_failed", "0:34", "০:৩৪") { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) }
+        // The clip number is a second load after the job (issue #98): wait for it, in either language.
+        shot("export_failed", "in clip 5", "ক্লিপ ৫") { ExportScreen(graph, job, onClose = {}, onOpenProject = {}) }
     }
 
     // ---- Editor ---------------------------------------------------------------------------
@@ -222,6 +223,17 @@ class ScreenshotTest(private val variant: Variant) {
     fun translateSheet(): Unit = shot("translate") {
         Column(Modifier.padding(20.dp)) {
             app.rakho.ui.editor.TranslateSheet(listOf("bn", "en", "es", "hi", "ja", "zh"), setOf("es"), "en", listOf("hi"), false, null, null, 0, { _, _, _, _ -> }, {})
+        }
+    }
+
+    @Test
+    fun autoCaptions(): Unit = shot("auto_captions") {
+        Column(Modifier.padding(20.dp)) {
+            app.rakho.ui.editor.AutoCaptionSheet(listOf(
+                java.util.Locale.forLanguageTag("en-US") to app.rakho.speech.SpeechAvailability.AVAILABLE,
+                java.util.Locale.forLanguageTag("bn-BD") to app.rakho.speech.SpeechAvailability.DOWNLOADABLE,
+                java.util.Locale.forLanguageTag("hi-IN") to app.rakho.speech.SpeechAvailability.DOWNLOADABLE,
+            ), hasCaptions = true, running = null, failure = null, onStart = { _, _ -> }, onCancel = {})
         }
     }
 

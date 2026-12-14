@@ -93,6 +93,21 @@
     <string name="settings_language_packs">Language packs</string>
     <string name="settings_language_packs_none">No language packs downloaded.</string>
     <string name="settings_language_pack_delete">Delete</string>
+    <string name="auto_tool">Auto captions</string>
+    <string name="auto_title">Captions from speech</string>
+    <string name="auto_note">Rakho listens to your clips\' sound on this phone and writes captions with their timing. Music is left out. You can edit every caption after.</string>
+    <string name="auto_checking">Checking which languages this phone can recognise…</string>
+    <string name="auto_none">This phone can\'t turn speech into captions yet. It needs Google\'s on-device speech recognition, which recent Android phones get through system updates.</string>
+    <string name="auto_spoken">Spoken language</string>
+    <string name="auto_needs_download">download first</string>
+    <string name="auto_replace">Replace the captions I have</string>
+    <string name="auto_start">Make captions</string>
+    <string name="auto_downloading">Downloading speech recognition for this language…</string>
+    <string name="auto_preparing">Preparing the sound…</string>
+    <string name="auto_listening">Listening…</string>
+    <string name="auto_failed_unavailable">This phone can\'t recognise that language. Choose another.</string>
+    <string name="auto_failed_no_speech">No speech was found. Clips may be muted or have no sound.</string>
+    <string name="auto_failed_error">Captions couldn\'t be made this time. Try again.</string>
     <string name="done_split">Clip split</string>
     <string name="done_deleted">Clip deleted</string>
     <string name="done_muted">Clip muted</string>
@@ -255,5 +270,9 @@
     <plurals name="translate_untranslated">
         <item quantity="one">%d caption couldn\'t be translated and kept its original text.</item>
         <item quantity="other">%d captions couldn\'t be translated and kept their original text.</item>
+    </plurals>
+    <plurals name="done_auto_captions">
+        <item quantity="one">%d caption added</item>
+        <item quantity="other">%d captions added</item>
     </plurals>
 </resources>

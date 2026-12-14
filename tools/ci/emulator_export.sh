@@ -11,14 +11,14 @@ remote=/data/local/tmp/rakho-fixture
 # E2E_CLASSES overrides them (app-module classes only, class or class#method, comma-separated:
 # a filter naming another module's class fails to load in the app's test APK). E2E_PULL=0 skips
 # pulling exported videos, for runs without export tests (Android 17, issue #56).
-classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest,app.rakho.AudioEdgeExportTest,app.rakho.SmallerFileExportTest,app.rakho.TimelineThumbnailsTest,app.rakho.ReorderEndToEndTest,app.rakho.CaptionExportTest,app.rakho.MlKitTranslationDeviceTest}
+classes=${E2E_CLASSES:-app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest,app.rakho.AudioEdgeExportTest,app.rakho.SmallerFileExportTest,app.rakho.TimelineThumbnailsTest,app.rakho.ReorderEndToEndTest,app.rakho.CaptionExportTest,app.rakho.MlKitTranslationDeviceTest,app.rakho.MlKitSpeechDeviceTest}
 
 mkdir -p "$out"
 tools/ci/wait_for_device.sh
 adb shell rm -rf "$remote"
 adb shell mkdir -p "$remote"
 adb push "$fixture"/project.json "$fixture"/clip*.mp4 "$fixture"/music.m4a "$remote"/ > /dev/null
-for extra in "$fixture"/vfr.mp4 "$fixture"/fps60.mp4 "$fixture"/orient-*.mp4 "$fixture"/hdr-hlg.mp4 "$fixture"/audio-*.mp4; do
+for extra in "$fixture"/vfr.mp4 "$fixture"/fps60.mp4 "$fixture"/orient-*.mp4 "$fixture"/hdr-hlg.mp4 "$fixture"/audio-*.mp4 "$fixture"/speech.m4a; do
   if [ -f "$extra" ]; then adb push "$extra" "$remote"/ > /dev/null; fi
 done
 
@@ -68,6 +68,7 @@ fi
 if ! head -1 "$out/smaller-result.txt" | grep -qx unsupported; then
   for name in smaller-hevc.mp4 smaller-avc.mp4; do adb exec-out run-as "$pkg" cat "files/e2e/$name" > "$out/$name"; done
 fi
+adb exec-out run-as "$pkg" cat files/e2e/speech-result.txt > "$out/speech-result.txt" || true
 adb shell getprop ro.build.version.sdk > "$out/sdk.txt"
 adb shell dumpsys media.player 2>/dev/null | grep -i "c2\.\|omx\." | head -20 > "$out/codecs.txt" || true
 ls -la "$out"

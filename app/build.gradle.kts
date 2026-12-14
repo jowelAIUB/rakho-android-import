@@ -141,6 +141,8 @@ dependencies {
 
     // On-device caption translation (issue #106). Adds INTERNET for model downloads only.
     implementation(libs.mlkit.translate)
+    // On-device captions from speech (issue #107). Beta; languages depend on the phone.
+    implementation(libs.mlkit.speech)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

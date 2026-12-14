@@ -219,7 +219,7 @@ jobs:
           disable-animations: true
           disk-size: 6000M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
-          script: tools/ci/wait_for_device.sh && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest,app.rakho.AudioEdgeExportTest,app.rakho.SmallerFileExportTest,app.rakho.TimelineThumbnailsTest,app.rakho.ReorderEndToEndTest,app.rakho.CaptionExportTest,app.rakho.MlKitTranslationDeviceTest
+          script: tools/ci/wait_for_device.sh && ./gradlew connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.notClass=app.rakho.ExportEndToEndTest,app.rakho.TrimEndToEndTest,app.rakho.ExportServiceEndToEndTest,app.rakho.VariableFrameRateExportTest,app.rakho.PortraitQualityExportTest,app.rakho.OrientationMatrixExportTest,app.rakho.HdrExportTest,app.rakho.AudioEdgeExportTest,app.rakho.SmallerFileExportTest,app.rakho.TimelineThumbnailsTest,app.rakho.ReorderEndToEndTest,app.rakho.CaptionExportTest,app.rakho.MlKitTranslationDeviceTest,app.rakho.MlKitSpeechDeviceTest
       - name: Check the tests ran
         # Gradle reports success even when the APK never installed and no test ran (issue #77).
         run: >
@@ -271,6 +271,10 @@ jobs:
           for spec in 640x360:0 480x360:0 360x360:0 360x640:0 360x640:90 360x640:270 640x360:180; do
             python tools/fixture/orientation.py make "fixtures/e2e/orient-${spec%%:*}-r${spec##*:}.mp4" --size "${spec%%:*}" --rotation "${spec##*:}" --seconds 1
           done
+          # Spoken English for automatic captions (issue #107), synthesised by ffmpeg's flite.
+          # Skipped where this ffmpeg has no flite; the device test then says so.
+          ffmpeg -v error -y -f lavfi -i "flite=text='Good morning. Welcome to Dhaka. Thank you very much.':voice=slt" \
+            -ar 16000 -ac 1 -c:a aac fixtures/e2e/speech.m4a || echo "flite unavailable: no speech fixture"
           # An HLG HDR clip, 10-bit HEVC BT.2020 (issue #65).
           python tools/fixture/hdr_check.py make fixtures/e2e/hdr-hlg.mp4 --size 360x640 --seconds 2
           # The fixture clips' audio as phones deliver it: mono 44.1 kHz, 5.1, none, 44.1 kHz (issue #66).
@@ -341,6 +345,8 @@ jobs:
             echo "Smaller file at $(head -1 evidence/smaller-result.txt): HEVC video $((hevc_video / 1000)) kbps (asked $((hevc_target / 1000))), H.264 video $((avc_video / 1000)) kbps" | tee -a "$GITHUB_STEP_SUMMARY"
             if [ "$hevc_video" -gt $((hevc_target * 115 / 100)) ]; then echo "::error::HEVC video exceeds its requested bitrate by more than 15%"; status=1; fi
           fi
+          # Automatic captions on this emulator (issue #107): recognised words, or why not.
+          { echo "### Speech recognition"; cat evidence/speech-result.txt 2>/dev/null || echo "no result"; } >> "$GITHUB_STEP_SUMMARY"
           cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
           exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

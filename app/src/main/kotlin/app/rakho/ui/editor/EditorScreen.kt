@@ -85,7 +85,7 @@ import app.rakho.ui.ValueSlider
 import app.rakho.ui.formatBytes
 import app.rakho.ui.theme.Rakho
 
-internal enum class Tool { TRIM, VOLUME, MUSIC, LOOKS, CANVAS, EXPORT, TRANSLATE }
+internal enum class Tool { TRIM, VOLUME, MUSIC, LOOKS, CANVAS, EXPORT, TRANSLATE, AUTO_CAPTIONS }
 
 @OptIn(UnstableApi::class)
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
@@ -202,6 +202,11 @@ fun EditorScreen(
                                 onVolume = { v -> vm.setVolume(v, clip.muted) }, onMute = { m -> vm.setVolume(clip.volume, m) })
                         }
                     }
+                    Tool.AUTO_CAPTIONS -> {
+                        val languages by produceState<List<Pair<java.util.Locale, app.rakho.speech.SpeechAvailability>>?>(null) { value = vm.speechLanguages() }
+                        AutoCaptionSheet(languages, t.captions.isNotEmpty(), s.autoCaptioning, s.autoFailure, onStart = vm::autoCaption, onCancel = vm::cancelAutoCaption)
+                        LaunchedEffect(s.done) { if (s.done == EditDone.AUTO_CAPTIONED) tool = null }
+                    }
                     Tool.TRANSLATE -> {
                         val downloaded by produceState<Set<String>?>(null) { value = vm.downloadedLanguages() }
                         TranslateSheet(graph.translation.languages, downloaded, t.captionLanguage, t.captionLanguages,
@@ -281,6 +286,7 @@ private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit,
             ToolButton(stringResource(R.string.tool_text), enabled = s.timeline.clips.isNotEmpty()) { vm.startCaption() }
             ToolButton(stringResource(R.string.tool_looks), enabled = s.timeline.clips.isNotEmpty()) { open(Tool.LOOKS) }
             ToolButton(stringResource(R.string.tool_canvas)) { open(Tool.CANVAS) }
+            ToolButton(stringResource(R.string.auto_tool), enabled = s.timeline.clips.isNotEmpty()) { open(Tool.AUTO_CAPTIONS) }
             if (s.timeline.captions.isNotEmpty()) ToolButton(stringResource(R.string.translate_tool)) { open(Tool.TRANSLATE) }
         }
     }
@@ -310,6 +316,7 @@ internal fun DoneNotice(done: EditDone?, percent: Int, host: SnackbarHostState, 
     val message = done?.let {
         when (it) {
             EditDone.MOVED -> stringResource(R.string.done_moved)
+            EditDone.AUTO_CAPTIONED -> pluralStringResource(R.plurals.done_auto_captions, percent, percent)
             EditDone.TRANSLATED -> stringResource(R.string.done_translated)
             EditDone.CAPTION_ADDED -> stringResource(R.string.done_caption_added)
             EditDone.CAPTION_EDITED -> stringResource(R.string.done_caption_edited)

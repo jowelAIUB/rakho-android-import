@@ -82,13 +82,17 @@ data class EditorState(
     val translateFailed: String? = null,
     /** Captions the last translation left in their original text. */
     val untranslated: Int = 0,
+    /** Automatic captioning in progress (issue #107). */
+    val autoCaptioning: app.rakho.speech.AutoCaptions.Progress? = null,
+    /** Why the last automatic captioning stopped. */
+    val autoFailure: AutoCaptionFailure? = null,
 )
 
 /** A caption open for typing on the preview. [id] is null for a new caption. */
 data class CaptionEdit(val id: CaptionId?, val text: String, val verticalPosition: Float)
 
 /** Clip edits confirmed with a short message and Undo. */
-enum class EditDone { TRANSLATED, CAPTION_ADDED, CAPTION_EDITED, CAPTION_TIMED, CAPTION_DELETED, MOVED, SPLIT, DELETED, MUTED, UNMUTED, VOLUME, MUSIC_ADDED, MUSIC_REMOVED, MUSIC_VOLUME }
+enum class EditDone { AUTO_CAPTIONED, TRANSLATED, CAPTION_ADDED, CAPTION_EDITED, CAPTION_TIMED, CAPTION_DELETED, MOVED, SPLIT, DELETED, MUTED, UNMUTED, VOLUME, MUSIC_ADDED, MUSIC_REMOVED, MUSIC_VOLUME }
 
 /**
  * Screens 05–12. Every committed edit is saved as a new revision before "Saved locally"
@@ -320,6 +324,63 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
                 _state.update { it.copy(done = EditDone.CAPTION_EDITED) }
             }
         }
+    }
+
+    private var autoJob: Job? = null
+
+    /** Spoken languages this phone can recognise, each checked on the phone (issue #107). */
+    suspend fun speechLanguages(): List<Pair<java.util.Locale, app.rakho.speech.SpeechAvailability>> =
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            app.rakho.speech.AutoCaptions.CANDIDATES.mapNotNull { locale ->
+                val status = try { graph.speech.availability(locale) } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
+                    app.rakho.speech.SpeechAvailability.UNAVAILABLE
+                }
+                (locale to status).takeIf { status != app.rakho.speech.SpeechAvailability.UNAVAILABLE }
+            }
+        }
+
+    /**
+     * Captions from the video's speech in [locale] (issue #107), added as one edit, so one Undo
+     * removes them all; with [replace], they take the place of the existing captions.
+     */
+    fun autoCaption(locale: java.util.Locale, replace: Boolean) {
+        if (autoJob?.isActive == true) return
+        player.pause()
+        _state.update { it.copy(autoFailure = null) }
+        autoJob = viewModelScope.launch {
+            try {
+                val t = history.current
+                val sources = _state.value.sources
+                val hasSound = t.clips.any { c -> !c.muted && c.volume > 0f && sources[c.sourceId]?.hasAudio == true }
+                val drafts = app.rakho.speech.AutoCaptions(graph.speech) { timeline, file ->
+                    val render = RenderGraph({ uris.getValue(it) }, { sources.getValue(it).durationUs }, hasAudio = { sources[it]?.hasAudio == true })
+                    graph.renderer.renderAudio(render.audio(timeline), OutputProfile.of(Quality.P720, timeline.canvas.aspect), file)
+                }.run(t, hasSound, locale, java.io.File(graph.appContext.cacheDir, "speech")) { p -> _state.update { it.copy(autoCaptioning = p) } }
+                val added = apply("auto captions") { tl ->
+                    val start = if (replace) tl.copy(captions = emptyList(), shownLanguage = null) else tl
+                    drafts.fold(editor.setCaptionLanguage(start, locale.language)) { r, d ->
+                        if (r is EditResult.Applied) editor.addCaption(r.timeline, d.range, d.text) else r
+                    }
+                }
+                _state.update { it.copy(autoCaptioning = null, done = if (added) EditDone.AUTO_CAPTIONED else it.done, donePercent = drafts.size) }
+            } catch (e: app.rakho.speech.AutoCaptions.Failure.Unavailable) {
+                _state.update { it.copy(autoFailure = AutoCaptionFailure.UNAVAILABLE) }
+            } catch (e: app.rakho.speech.AutoCaptions.Failure.NoSpeech) {
+                _state.update { it.copy(autoFailure = AutoCaptionFailure.NO_SPEECH) }
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
+                android.util.Log.w(TAG, "auto captions failed: ${e.javaClass.simpleName}")
+                _state.update { it.copy(autoFailure = AutoCaptionFailure.ERROR) }
+            } finally {
+                _state.update { it.copy(autoCaptioning = null) }
+            }
+        }
+    }
+
+    fun cancelAutoCaption() {
+        autoJob?.cancel()
+        _state.update { it.copy(autoCaptioning = null) }
     }
 
     private var translationJob: Job? = null
