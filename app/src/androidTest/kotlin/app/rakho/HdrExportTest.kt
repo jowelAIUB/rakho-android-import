@@ -35,7 +35,7 @@ class HdrExportTest {
     private val graph = context.graph
 
     @Test
-    fun hlgClipExportsAsSdr() = runBlocking {
+    fun hlgClipExportsAsSdr(): Unit = runBlocking {
         val dir = FixtureProject.dir(context, InstrumentationRegistry.getArguments())
         val name = "hdr-hlg.mp4"
         assumeTrue("$name not pushed", File(dir, name).isFile)
