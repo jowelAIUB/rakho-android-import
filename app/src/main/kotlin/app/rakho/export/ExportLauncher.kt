@@ -11,7 +11,6 @@ import app.rakho.diagnostics.CrashReports
 import app.rakho.domain.export.PauseReason
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Starts export work from a visible user action. On Android 15 and later it runs in a
@@ -20,7 +19,7 @@ import java.util.concurrent.ConcurrentHashMap
  * as the engineering guide requires until a background path for them has passed review.
  */
 class ExportLauncher(private val context: Context, private val graph: AppGraph) {
-    private val running = ConcurrentHashMap<String, Job>()
+    private val runs = RunRegistry(graph.scope)
 
     val usesForegroundService: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
 
@@ -28,7 +27,7 @@ class ExportLauncher(private val context: Context, private val graph: AppGraph) 
         if (!usesForegroundService) {
             ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
                 override fun onStop(owner: LifecycleOwner) {
-                    for (id in running.keys) pauseInternal(id, PauseReason.INTERRUPTED)
+                    for (id in runs.keys()) pauseInternal(id, PauseReason.INTERRUPTED)
                 }
             })
         }
@@ -48,29 +47,26 @@ class ExportLauncher(private val context: Context, private val graph: AppGraph) 
     }
 
     /** Runs the job in the app process. Used directly below Android 15 and by the service. */
-    fun runInApp(jobId: String): Job = running[jobId] ?: graph.scope.launch {
-        try {
-            graph.coordinator.run(jobId)
-        } finally {
-            running.remove(jobId)
-        }
-    }.also { running[jobId] = it }
+    fun runInApp(jobId: String): Job = runs.runOrGet(jobId) { graph.coordinator.run(jobId) }
 
-    fun isRunning(jobId: String) = running[jobId]?.isActive == true
+    fun isRunning(jobId: String) = runs.isRunning(jobId)
 
     fun pause(jobId: String) = pauseInternal(jobId, PauseReason.USER)
 
     private fun pauseInternal(jobId: String, reason: PauseReason) {
+        // Unregister now, so a resume that follows the recorded pause starts a fresh run
+        // instead of getting back the run that is about to be cancelled.
+        val run = runs.remove(jobId)
         graph.scope.launch {
             // Record the pause first so the cancelled run's late callbacks are fenced off.
             graph.coordinator.pause(jobId, reason)
-            running.remove(jobId)?.cancel()
+            run?.cancel()
         }
     }
 
     fun cancel(jobId: String) {
         graph.scope.launch {
-            if (graph.coordinator.cancel(jobId)) running.remove(jobId)?.cancel()
+            if (graph.coordinator.cancel(jobId)) runs.remove(jobId)?.cancel()
         }
     }
 }

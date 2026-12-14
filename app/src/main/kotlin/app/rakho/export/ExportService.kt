@@ -19,6 +19,7 @@ import app.rakho.diagnostics.CrashReports
 import app.rakho.domain.export.JobState
 import app.rakho.domain.export.PauseReason
 import app.rakho.graph
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -28,31 +29,51 @@ import kotlinx.coroutines.launch
  * the app is in the background. Progress is committed per verified section, so when the
  * system's six-hour budget runs out ([onTimeout]) the job pauses with nothing lost and the
  * user can continue it from the app.
+ *
+ * Several projects can export at once, so the service stays in the foreground until the last
+ * job it keeps has stopped, not just the first.
  */
 class ExportService : LifecycleService() {
 
+    /** Jobs kept in the foreground, each with its progress observer. Main thread only. */
+    private val watched = HashMap<String, Job>()
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         super.onStartCommand(intent, flags, startId)
-        val jobId = intent?.getStringExtra(EXTRA_JOB) ?: return stop()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return stop()
+        val jobId = intent?.getStringExtra(EXTRA_JOB) ?: return stopIfIdle()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return stopIfIdle()
         try {
             startInForeground(jobId)
         } catch (e: RuntimeException) {
             // The system refused the foreground service: keep exporting while the app is open.
             CrashReports.record(this, e, "export service")
             graph.launcher.runInApp(jobId)
-            return stop()
+            return stopIfIdle()
         }
         val run = graph.launcher.runInApp(jobId)
-        lifecycleScope.launch {
+        watched.remove(jobId)?.cancel()
+        watched[jobId] = lifecycleScope.launch {
             graph.exports.observe(jobId).filterNotNull().collectLatest { job ->
                 notify(jobId, job.verifiedFrames, job.totalFrames)
-                if (job.state !in setOf(JobState.QUEUED, JobState.CHECKING, JobState.RENDERING, JobState.ASSEMBLING, JobState.PUBLISHING)) stop()
+                if (job.state !in ACTIVE) finish(jobId)
             }
         }
-        run.invokeOnCompletion { lifecycleScope.launch { stop() } }
+        run.invokeOnCompletion {
+            lifecycleScope.launch {
+                // A resumed job has a newer run: the end of the one it replaced changes nothing.
+                if (!graph.launcher.isRunning(jobId)) finish(jobId)
+            }
+        }
         return START_NOT_STICKY
     }
+
+    /** Stops keeping [jobId]; leaves the foreground once no other job is kept. */
+    private fun finish(jobId: String) {
+        watched.remove(jobId)?.cancel()
+        stopIfIdle()
+    }
+
+    private fun stopIfIdle(): Int = if (watched.isEmpty()) stop() else START_NOT_STICKY
 
     @RequiresApi(Build.VERSION_CODES.VANILLA_ICE_CREAM)
     private fun startInForeground(jobId: String) {
@@ -69,6 +90,8 @@ class ExportService : LifecycleService() {
             for (job in graph.exports.unfinished()) {
                 if (job.state.isActive) graph.coordinator.pause(job.id, PauseReason.BUDGET_EXHAUSTED)
             }
+            watched.values.forEach { it.cancel() }
+            watched.clear()
             stop()
         }
     }
@@ -105,6 +128,7 @@ class ExportService : LifecycleService() {
         private const val EXTRA_JOB = "job"
         private const val CHANNEL = "exports"
         private const val NOTIFICATION_ID = 7
+        private val ACTIVE = setOf(JobState.QUEUED, JobState.CHECKING, JobState.RENDERING, JobState.ASSEMBLING, JobState.PUBLISHING)
 
         fun intent(context: Context, jobId: String) = Intent(context, ExportService::class.java).putExtra(EXTRA_JOB, jobId)
     }
