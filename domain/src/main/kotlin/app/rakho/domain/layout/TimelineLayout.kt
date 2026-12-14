@@ -47,3 +47,28 @@ object Filmstrip {
 
     const val SNAP_US = 250_000L
 }
+
+/** Dragging a clip to a new place on the timeline (issue #70). */
+object Reorder {
+    /**
+     * Where the clip at [from] lands when dragged by [dx]: after every other clip whose centre
+     * its own centre has passed. [widths] are the clips' drawn widths, in timeline order.
+     */
+    fun target(widths: List<Float>, from: Int, dx: Float): Int {
+        require(from in widths.indices) { "no clip $from" }
+        var start = 0f
+        val centres = widths.map { w -> (start + w / 2).also { start += w } }
+        val moved = centres[from] + dx
+        return centres.indices.count { it != from && centres[it] < moved }
+    }
+
+    /**
+     * How far the clip at [index] slides aside while the clip at [from] is held over [target]:
+     * the clips it passed move back into its place, by its width.
+     */
+    fun shift(index: Int, from: Int, target: Int, draggedWidth: Float): Float = when {
+        from < target && index in (from + 1)..target -> -draggedWidth
+        target < from && index in target until from -> draggedWidth
+        else -> 0f
+    }
+}

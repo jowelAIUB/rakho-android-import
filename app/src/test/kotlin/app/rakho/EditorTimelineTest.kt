@@ -153,4 +153,58 @@ class EditorTimelineTest {
         compose.onNodeWithTag("clip_0").performClick()
         compose.onNodeWithTag("clip_0").assertIsSelected()
     }
+
+    @Test
+    fun `long-press and drag moves a clip past the clips it crosses`() {
+        val moves = mutableListOf<Pair<Int, Int>>()
+        compose.setContent {
+            RakhoTheme {
+                EditorTimeline(three, 0, null, emptySet(), { _, _ -> null }, {}, {}, {}, {}, Modifier.width(400.dp),
+                    onMove = { from, to -> moves += from to to })
+            }
+        }
+        // Clip 1 (90 dp) held and dragged 200 dp right: past clip 2's centre (120) and clip 3's (210).
+        compose.onNodeWithTag("clip_0").performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            repeat(20) { moveBy(androidx.compose.ui.geometry.Offset(10f * density, 0f)) }
+            up()
+        }
+        compose.waitForIdle()
+        assertThat(moves).containsExactly(0 to 2)
+    }
+
+    @Test
+    fun `a quick drag scrolls instead of moving a clip`() {
+        val moves = mutableListOf<Pair<Int, Int>>()
+        compose.setContent {
+            RakhoTheme {
+                EditorTimeline(three, 0, null, emptySet(), { _, _ -> null }, {}, {}, {}, {}, Modifier.width(400.dp),
+                    onMove = { from, to -> moves += from to to })
+            }
+        }
+        compose.onNodeWithTag("clip_0").performTouchInput { swipeLeft() }
+        compose.waitForIdle()
+        assertThat(moves).isEmpty()
+    }
+
+    @Test
+    fun `TalkBack can move a clip earlier or later`() {
+        val moves = mutableListOf<Pair<Int, Int>>()
+        compose.setContent {
+            RakhoTheme {
+                EditorTimeline(three, 0, null, emptySet(), { _, _ -> null }, {}, {}, {}, {}, Modifier.width(400.dp),
+                    onMove = { from, to -> moves += from to to })
+            }
+        }
+        fun actions(tag: String) = compose.onNodeWithTag(tag).fetchSemanticsNode().config
+            .getOrElse(androidx.compose.ui.semantics.SemanticsActions.CustomActions) { emptyList() }
+        assertThat(actions("clip_0").map { it.label }).containsExactly("Move later")
+        assertThat(actions("clip_2").map { it.label }).containsExactly("Move earlier")
+        compose.runOnIdle {
+            assertThat(actions("clip_1").first { it.label == "Move earlier" }.action()).isTrue()
+            assertThat(actions("clip_1").first { it.label == "Move later" }.action()).isTrue()
+        }
+        assertThat(moves).containsExactly(1 to 0, 1 to 2).inOrder()
+    }
 }

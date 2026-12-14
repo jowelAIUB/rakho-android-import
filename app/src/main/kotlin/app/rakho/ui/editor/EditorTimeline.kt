@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -36,19 +37,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.rakho.R
 import app.rakho.domain.layout.Filmstrip
+import app.rakho.domain.layout.Reorder
 import app.rakho.domain.layout.Tile
 import app.rakho.domain.layout.TimelineScale
 import app.rakho.domain.model.SourceId
@@ -79,6 +88,8 @@ internal fun EditorTimeline(
     /** Sources without an audio track: their clips show "No sound" (issue #35). */
     noAudio: Set<SourceId> = emptySet(),
     onAddMusic: () -> Unit = {},
+    /** Moves the clip at the first index to the second (issue #70). */
+    onMove: (Int, Int) -> Unit = { _, _ -> },
 ) {
     val scale = TimelineScale(DP_PER_FRAME)
     val density = LocalDensity.current
@@ -104,6 +115,12 @@ internal fun EditorTimeline(
         }
     }
     val noRipple = remember { MutableInteractionSource() }
+    // Long-press drag to reorder (issue #70): the clip lifted, how far it has moved (dp), and
+    // where it would land, with the clips it passed sliding into its place.
+    var dragFrom by remember { mutableStateOf<Int?>(null) }
+    var dragDx by remember { mutableFloatStateOf(0f) }
+    val widths = timeline.clips.map { scale.offsetOf(it.frames) }
+    val dropAt = dragFrom?.let { Reorder.target(widths, it, dragDx) }
 
     BoxWithConstraints(modifier.fillMaxWidth().clickable(noRipple, indication = null) { onSelect(null) }.testTag("timeline")) {
         val half = maxWidth / 2
@@ -140,6 +157,23 @@ internal fun EditorTimeline(
                         source = clip.sourceId,
                         thumbnail = thumbnail,
                         onClick = { onSelect(i) },
+                        lifted = dragFrom == i,
+                        offsetDp = when (val from = dragFrom) {
+                            null -> 0f
+                            i -> dragDx
+                            else -> Reorder.shift(i, from, dropAt!!, widths[from])
+                        },
+                        last = i == timeline.clips.lastIndex,
+                        onLift = { dragFrom = i; dragDx = 0f },
+                        onDrag = { dragDx += it },
+                        onDrop = {
+                            val from = dragFrom
+                            val to = from?.let { Reorder.target(widths, it, dragDx) }
+                            dragFrom = null
+                            dragDx = 0f
+                            if (from != null && to != null && to != from) onMove(from, to)
+                        },
+                        onMove = onMove,
                     )
                 }
                 Spacer(Modifier.width(half))
@@ -204,21 +238,55 @@ private fun ClipStrip(
     source: SourceId,
     thumbnail: suspend (SourceId, Long) -> ImageBitmap?,
     onClick: () -> Unit,
+    lifted: Boolean,
+    offsetDp: Float,
+    last: Boolean,
+    onLift: () -> Unit,
+    onDrag: (Float) -> Unit,
+    onDrop: () -> Unit,
+    onMove: (Int, Int) -> Unit,
 ) {
     val shape = RoundedCornerShape(8.dp)
+    val density = LocalDensity.current.density
+    val slide by animateFloatAsState(offsetDp, label = "slide")
+    val latestLift by rememberUpdatedState(onLift)
+    val latestDrag by rememberUpdatedState(onDrag)
+    val latestDrop by rememberUpdatedState(onDrop)
+    val earlier = stringResource(R.string.move_earlier)
+    val later = stringResource(R.string.move_later)
     val soundLabel = when (sound) {
         Sound.ON -> null
         Sound.MUTED -> stringResource(R.string.timeline_muted)
         Sound.NONE -> stringResource(R.string.timeline_no_sound)
     }
     Box(
-        Modifier.width(width).height(CLIP_HEIGHT).padding(horizontal = 1.dp).clip(shape)
+        Modifier.width(width).height(CLIP_HEIGHT)
+            .zIndex(if (lifted) 1f else 0f)
+            .graphicsLayer {
+                // The held clip follows the finger exactly; the others glide aside.
+                translationX = (if (lifted) offsetDp else slide) * density
+                if (lifted) { scaleX = 1.04f; scaleY = 1.12f; shadowElevation = 12f * density }
+            }
+            .pointerInput(index) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { latestLift() },
+                    onDrag = { change, amount -> change.consume(); latestDrag(amount.x / density) },
+                    onDragEnd = { latestDrop() },
+                    onDragCancel = { latestDrop() },
+                )
+            }
+            .padding(horizontal = 1.dp).clip(shape)
             .background(if (missing) Rakho.Warning else Rakho.Raised)
             .then(if (selected) Modifier.border(3.dp, Rakho.Action, shape) else Modifier)
             .clickable(onClick = onClick)
             .semantics {
                 contentDescription = listOfNotNull(label, soundLabel).joinToString(", ")
                 this.selected = selected
+                // The same moves without dragging, for TalkBack and switch access.
+                customActions = listOfNotNull(
+                    CustomAccessibilityAction(earlier) { onMove(index, index - 1); true }.takeIf { index > 0 },
+                    CustomAccessibilityAction(later) { onMove(index, index + 1); true }.takeIf { !last },
+                )
             }
             .testTag("clip_$index"),
     ) {

@@ -61,6 +61,7 @@
     <string name="timeline_muted">Muted</string>
     <string name="timeline_hint">Tap a clip to edit it</string>
     <string name="split_hint">Move the playhead inside the clip to split it.</string>
+    <string name="done_moved">Clip moved</string>
     <string name="done_split">Clip split</string>
     <string name="done_deleted">Clip deleted</string>
     <string name="done_muted">Clip muted</string>

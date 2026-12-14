@@ -50,6 +50,7 @@
     <string name="timeline_muted">মিউট করা</string>
     <string name="timeline_hint">এডিট করতে একটি ক্লিপে ট্যাপ করুন</string>
     <string name="split_hint">ভাগ করতে প্লেহেড ক্লিপের ভেতরে আনুন।</string>
+    <string name="done_moved">ক্লিপ সরানো হয়েছে</string>
     <string name="done_split">ক্লিপ ভাগ করা হয়েছে</string>
     <string name="done_deleted">ক্লিপ মুছে ফেলা হয়েছে</string>
     <string name="done_muted">ক্লিপ মিউট করা হয়েছে</string>

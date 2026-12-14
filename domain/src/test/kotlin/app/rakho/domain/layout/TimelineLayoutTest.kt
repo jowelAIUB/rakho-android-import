@@ -49,4 +49,25 @@ class TimelineLayoutTest {
         assertThrows(IllegalArgumentException::class.java) { Filmstrip.tiles(40f, 0f, 0, 1) }
         assertThrows(IllegalArgumentException::class.java) { Filmstrip.tiles(40f, 1f, 0, 1, snapUs = 0) }
     }
+
+    @Test
+    fun `a dragged clip lands after the centres it has passed`() {
+        val widths = listOf(100f, 50f, 100f)
+        assertThat(Reorder.target(widths, 0, 0f)).isEqualTo(0)
+        // Clip 0's centre (50) moved past clip 1's centre (125) but not clip 2's (200).
+        assertThat(Reorder.target(widths, 0, 80f)).isEqualTo(1)
+        assertThat(Reorder.target(widths, 0, 500f)).isEqualTo(2)
+        assertThat(Reorder.target(widths, 2, -160f)).isEqualTo(0)
+        assertThat(Reorder.target(widths, 1, -30f)).isEqualTo(1)
+        assertThrows(IllegalArgumentException::class.java) { Reorder.target(widths, 3, 0f) }
+    }
+
+    @Test
+    fun `the clips it passed slide into its place`() {
+        // Clip 0 (width 100) held over position 2: clips 1 and 2 slide left.
+        assertThat((0..3).map { Reorder.shift(it, 0, 2, 100f) }).containsExactly(0f, -100f, -100f, 0f).inOrder()
+        // Clip 3 held over position 1: clips 1 and 2 slide right.
+        assertThat((0..3).map { Reorder.shift(it, 3, 1, 40f) }).containsExactly(0f, 40f, 40f, 0f).inOrder()
+        assertThat((0..2).map { Reorder.shift(it, 1, 1, 40f) }).containsExactly(0f, 0f, 0f).inOrder()
+    }
 }

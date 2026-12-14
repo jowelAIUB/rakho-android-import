@@ -73,7 +73,7 @@ data class EditorState(
 )
 
 /** Clip edits confirmed with a short message and Undo. */
-enum class EditDone { SPLIT, DELETED, MUTED, UNMUTED, VOLUME, MUSIC_ADDED, MUSIC_REMOVED, MUSIC_VOLUME }
+enum class EditDone { MOVED, SPLIT, DELETED, MUTED, UNMUTED, VOLUME, MUSIC_ADDED, MUSIC_REMOVED, MUSIC_VOLUME }
 
 /**
  * Screens 05–12. Every committed edit is saved as a new revision before "Saved locally"
@@ -205,6 +205,13 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
         if (apply("mute") { editor.setVolume(it, clip.id, clip.volume, !clip.muted) }) {
             _state.update { it.copy(done = if (clip.muted) EditDone.UNMUTED else EditDone.MUTED) }
         }
+    }
+
+    /** Moves the clip at [from] to [to]; it stays selected in its new place (issue #70). */
+    fun moveClip(from: Int, to: Int) {
+        val clip = _state.value.timeline.clips.getOrNull(from) ?: return
+        if (to == from || to !in _state.value.timeline.clips.indices) return
+        if (apply("move clip") { editor.moveClip(it, clip.id, to) }) _state.update { it.copy(selected = to, done = EditDone.MOVED) }
     }
 
     fun dismissDone() = _state.update { it.copy(done = null) }

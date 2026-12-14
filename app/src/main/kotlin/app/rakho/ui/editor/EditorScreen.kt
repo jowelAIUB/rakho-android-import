@@ -149,7 +149,8 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
         }
         EditorTimeline(t, s.playhead, s.selected, s.missingSources, vm.thumbnails::get,
             onScrub = vm::seek, onSelect = vm::select, onCaptions = { tool = Tool.CAPTIONS }, onMusic = { tool = Tool.MUSIC },
-            noAudio = s.sources.filterValues { !it.hasAudio }.keys, onAddMusic = { musicPicker.launch(arrayOf("audio/*")) })
+            noAudio = s.sources.filterValues { !it.hasAudio }.keys, onAddMusic = { musicPicker.launch(arrayOf("audio/*")) },
+            onMove = vm::moveClip)
 
         s.effects?.let { e ->
             val n = e.trimmedCaptions.size + e.removedCaptions.size + e.shiftedCaptions.size
@@ -235,6 +236,9 @@ private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit,
             ToolButton(stringResource(R.string.tool_volume)) { open(Tool.VOLUME) }
             ToolButton(stringResource(if (clip.muted) R.string.tool_unmute else R.string.tool_mute)) { vm.toggleMute() }
             ToolButton(stringResource(R.string.tool_looks)) { open(Tool.LOOKS) }
+            val index = s.selected
+            ToolButton(stringResource(R.string.move_earlier), enabled = index > 0) { vm.moveClip(index, index - 1) }
+            ToolButton(stringResource(R.string.move_later), enabled = index < s.timeline.clips.lastIndex) { vm.moveClip(index, index + 1) }
             ToolButton(stringResource(R.string.tool_delete)) { vm.delete() }
             ToolButton(stringResource(R.string.tool_done)) { vm.select(null) }
         } else {
@@ -251,6 +255,7 @@ private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit,
 internal fun DoneNotice(done: EditDone?, percent: Int, host: SnackbarHostState, onUndo: () -> Unit, onDismiss: () -> Unit) {
     val message = done?.let {
         when (it) {
+            EditDone.MOVED -> stringResource(R.string.done_moved)
             EditDone.SPLIT -> stringResource(R.string.done_split)
             EditDone.DELETED -> stringResource(R.string.done_deleted)
             EditDone.MUTED -> stringResource(R.string.done_muted)
