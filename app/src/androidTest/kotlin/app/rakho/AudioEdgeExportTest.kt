@@ -68,18 +68,17 @@ class AudioEdgeExportTest {
     }
 
     @Test
-    fun fiveAudioFormatsExportInSync() = runBlocking {
+    fun fiveAudioFormatsExportInSync(): Unit = runBlocking {
         val (ids, infos) = import((1..5).map { "audio-$it.mp4" })
         assertEquals("clip 3 has no audio track", false, infos.getValue(ids[2]).hasAudio)
         val timeline = (TimelineEditor({ infos[it] }, IdGenerator { UUID.randomUUID().toString() })
             .addClips(Timeline(), 0, ids) as EditResult.Applied).timeline
         // tools/ci/emulator_export.sh pulls this; CI runs verify.py --silent 15:24 on it.
         export(timeline, "audio-edges.mp4")
-        Unit
     }
 
     @Test
-    fun aVeryShortClipBetweenTwoOthersExportsAtTheExactLength() = runBlocking {
+    fun aVeryShortClipBetweenTwoOthersExportsAtTheExactLength(): Unit = runBlocking {
         val (ids, infos) = import(listOf("audio-1.mp4", "audio-2.mp4", "audio-5.mp4"))
         val editor = TimelineEditor({ infos[it] }, IdGenerator { UUID.randomUUID().toString() })
         var timeline = (editor.addClips(Timeline(), 0, ids) as EditResult.Applied).timeline
