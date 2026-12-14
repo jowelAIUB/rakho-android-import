@@ -6,13 +6,14 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import app.rakho.diagnostics.ExportReports
+import app.rakho.domain.export.QualityChoice
 import app.rakho.domain.model.Aspect
 import app.rakho.domain.render.OutputProfile
 import app.rakho.domain.render.Quality
 import app.rakho.export.RunOutcome
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -22,7 +23,9 @@ import java.util.UUID
  * Issue #87: "Smaller file" exports HEVC at the same width and height, through the real section
  * render, verification and join. The test takes the largest size this device's HEVC encoder
  * accepts: the sheet's 1080p or 720p where it can (phones), otherwise a 288x512 canvas (the
- * emulator's software HEVC encoder may be limited to 512x512). Every section and the joined file
+ * emulator's software HEVC encoder may be limited to 512x512). A device with no HEVC encoder at
+ * all (the Android 10 emulator) must have the sheet's switch disabled for every quality, and writes
+ * "unsupported" so CI skips the file checks there. Every section and the joined file
  * are checked by SectionVerifier, which requires the HEVC codec; tools/fixture/verify.py then
  * checks every frame, the codec and the displayed size, and that the file is smaller than the
  * H.264 export at the same size.
@@ -40,9 +43,19 @@ class SmallerFileExportTest {
                 "720p" to OutputProfile.of(Quality.P720, Aspect.PORTRAIT_9_16, smaller = true),
                 "288x512" to OutputProfile(width = 288, height = 512, videoMime = OutputProfile.HEVC, videoBitrate = 500_000),
             )
-            val (name, hevc) = candidates.firstOrNull { (_, p) -> graph.capabilities.check(p, emptyList()).encoderSupportsProfile }
-                .also { assertNotNull("no HEVC encoder takes even 288x512 on this device", it) }!!
             val dir = File(context.filesDir, "e2e").apply { mkdirs() }
+            val chosen = candidates.firstOrNull { (_, p) -> graph.capabilities.check(p, emptyList()).encoderSupportsProfile }
+            if (chosen == null) {
+                val supported = Quality.entries.associateWith { true }
+                val smaller = Quality.entries.associateWith { q ->
+                    graph.capabilities.check(OutputProfile.of(q, Aspect.PORTRAIT_9_16, smaller = true), emptyList()).encoderSupportsProfile
+                }
+                assertTrue("the sheet must not offer Smaller file without an HEVC encoder",
+                    QualityChoice.of(supported, 1080, smaller).first.none { it.smallerSupported })
+                File(dir, "smaller-result.txt").writeText("unsupported\n")
+                return@runBlocking
+            }
+            val (name, hevc) = chosen
             export(hevc, File(dir, "smaller-hevc.mp4"))
             // The H.264 file at the same size and the bitrate it would use, for the size comparison.
             val avc = hevc.copy(videoMime = OutputProfile.AVC, videoBitrate = maxOf(hevc.videoBitrate * 2, 1_000_000))
