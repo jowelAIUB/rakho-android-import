@@ -8,6 +8,7 @@ import app.rakho.data.SourceRepository
 import app.rakho.export.ExportCoordinator
 import app.rakho.export.ExportLauncher
 import app.rakho.settings.Preferences
+import app.rakho.media.Capabilities
 import app.rakho.media.AacPrimingCache
 import app.rakho.media.GalleryPublisher
 import app.rakho.media.MediaRenderer
@@ -40,7 +41,9 @@ class AppGraph(context: Context, val database: RakhoDatabase = RakhoDatabase.ope
     /** Recoverable work lives in durable app-private storage, excluded from backup (see backup rules). */
     val sectionStore = SectionStore(File(app.filesDir, "exports"), SectionVerifier(app))
     val publisher = GalleryPublisher(app.contentResolver)
-    val coordinator = ExportCoordinator(app, projects, sources, exports, sectionStore, renderer, prober, publisher)
+    /** What this phone's codecs can do: preflight in the coordinator, and the export sheet's qualities. */
+    val capabilities = Capabilities()
+    val coordinator = ExportCoordinator(app, projects, sources, exports, sectionStore, renderer, prober, publisher, capabilities)
     val preferences = Preferences(app)
 
     /** Created on first use from the main thread (it observes the process lifecycle). */

@@ -87,6 +87,9 @@
     <!-- 13–15 Export -->
     <string name="export_settings">Export settings</string>
     <string name="export_quality">Quality</string>
+    <string name="export_qualities_checking">Checking what this phone can export…</string>
+    <string name="export_quality_unsupported">%1$s isn\'t available: this phone\'s video encoder can\'t make that size.</string>
+    <string name="export_no_quality">This phone\'s video encoder can\'t make any of these sizes.</string>
     <string name="export_rescue">Export Rescue (experimental)</string>
     <string name="export_rescue_body">Saves verified 4-second parts so a failed export can resume. Uses more temporary space.</string>
     <string name="export_estimate">About %1$s · needs %2$s free while exporting</string>

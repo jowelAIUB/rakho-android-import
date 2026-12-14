@@ -28,6 +28,8 @@ import app.rakho.domain.model.SourceInfo
 import app.rakho.domain.model.Timeline
 import app.rakho.domain.render.OutputProfile
 import app.rakho.domain.render.Quality
+import app.rakho.domain.export.QualityChoice
+import app.rakho.domain.export.QualityOption
 import app.rakho.domain.time.FrameRange
 import app.rakho.media.ProbeResult
 import app.rakho.media.RenderGraph
@@ -273,6 +275,21 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
                 graph.projects.pruneHistory(projectId, graph.preferences.historyToKeep)
             }
         }
+    }
+
+    /**
+     * The export sheet's qualities for this project's canvas: each one this phone's encoder can
+     * make (in either orientation, issue #47), and the one to select first (issue #69).
+     */
+    suspend fun qualityChoices(): Pair<List<QualityOption>, Quality?> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+        val s = _state.value
+        val supported = Quality.entries.associateWith { q ->
+            graph.capabilities.check(OutputProfile.of(q, s.timeline.canvas.aspect), emptyList()).encoderSupportsProfile
+        }
+        val sourceShortEdge = s.timeline.sourceIds.mapNotNull { s.sources[it] }
+            .filter { it.hasVideo && it.width > 0 && it.height > 0 }
+            .maxOfOrNull { minOf(it.width, it.height) }
+        QualityChoice.of(supported, sourceShortEdge)
     }
 
     /** Starts (or returns the open) export job for the saved revision. */

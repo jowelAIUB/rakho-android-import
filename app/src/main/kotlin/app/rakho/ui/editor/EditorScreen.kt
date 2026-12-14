@@ -48,6 +48,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,7 +69,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.PlayerSurface
 import app.rakho.AppGraph
 import app.rakho.R
-import app.rakho.domain.export.StorageEstimate
+import app.rakho.domain.export.QualityOption
 import app.rakho.domain.model.Aspect
 import app.rakho.domain.model.Canvas
 import app.rakho.domain.model.Fit
@@ -190,10 +191,14 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
                     Tool.CAPTIONS -> CaptionSheet(s, vm)
                     Tool.LOOKS -> LookSheet(s, vm) { tool = null }
                     Tool.CANVAS -> CanvasSheet(s, vm)
-                    Tool.EXPORT -> ExportSheet(s, graph.preferences.rescueByDefault) { q, r ->
-                        tool = null
-                        if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        vm.export(q, r, onExportStarted)
+                    Tool.EXPORT -> {
+                        // What this phone can encode is checked off the main thread when the sheet opens.
+                        val choices by produceState<Pair<List<QualityOption>, Quality?>?>(null) { value = vm.qualityChoices() }
+                        ExportSheet(choices?.first, choices?.second, t.canvas.aspect, t.durationFrames, graph.preferences.rescueByDefault) { q, r ->
+                            tool = null
+                            if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            vm.export(q, r, onExportStarted)
+                        }
                     }
                 }
             }
@@ -328,28 +333,6 @@ private fun CanvasSheet(s: EditorState, vm: EditorViewModel) {
     }
 }
 
-/** Screen 13: quality, rescue opt-in, real size estimate and the actual cost (free, no watermark). */
-@Composable
-private fun ExportSheet(s: EditorState, rescueDefault: Boolean, start: (Quality, Boolean) -> Unit) {
-    var quality by rememberSaveable { mutableStateOf(Quality.P1080) }
-    var rescue by rememberSaveable { mutableStateOf(rescueDefault) }
-    val estimate = StorageEstimate.of(OutputProfile.of(quality, s.timeline.canvas.aspect), s.timeline.durationFrames)
-    Text(stringResource(R.string.export_settings), style = MaterialTheme.typography.titleLarge)
-    Text(stringResource(R.string.export_quality))
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (q in Quality.entries) FilterChip(quality == q, { quality = q }, label = { Text("${q.shortEdge}p") })
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.export_rescue))
-            Text(stringResource(R.string.export_rescue_body), style = MaterialTheme.typography.bodyMedium, color = Rakho.Muted)
-        }
-        Switch(rescue, { rescue = it })
-    }
-    Text(stringResource(R.string.export_estimate, formatBytes(estimate.outputBytes), formatBytes(estimate.peakBytes)), color = Rakho.Muted)
-    Text(stringResource(R.string.export_cost), color = Rakho.Action)
-    PrimaryButton(stringResource(R.string.export_start), { start(quality, rescue) })
-}
 
 /**
  * "Clip trimmed to 0:05.00 · Undo" after the trim view's Done. Undo restores the clip exactly as
