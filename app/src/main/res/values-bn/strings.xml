@@ -77,6 +77,9 @@
     <string name="export_qualities_checking">এই ফোন কী এক্সপোর্ট করতে পারে দেখা হচ্ছে…</string>
     <string name="export_quality_unsupported">%1$s পাওয়া যাবে না: এই ফোনের ভিডিও এনকোডার এই মাপ বানাতে পারে না।</string>
     <string name="export_no_quality">এই ফোনের ভিডিও এনকোডার এর কোনো মাপই বানাতে পারে না।</string>
+    <string name="export_smaller">ছোট ফাইল</string>
+    <string name="export_smaller_body">একই রেজোলিউশন, প্রায় অর্ধেক সাইজ (HEVC)। ফোন ও বেশিরভাগ অ্যাপে চলে; কিছু পুরনো কম্পিউটারে চলে না।</string>
+    <string name="export_smaller_unsupported">এই ফোন %1$s-এ ছোট HEVC ফাইল বানাতে পারে না।</string>
     <string name="export_rescue">এক্সপোর্ট রেসকিউ (পরীক্ষামূলক)</string>
     <string name="export_rescue_body">যাচাই করা ৪ সেকেন্ডের অংশ সেভ রাখে, যাতে ব্যর্থ এক্সপোর্ট আবার চালু করা যায়। বেশি অস্থায়ী জায়গা লাগে।</string>
     <string name="export_estimate">প্রায় %1$s · এক্সপোর্টের সময় %2$s খালি জায়গা লাগবে</string>

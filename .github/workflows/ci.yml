@@ -304,6 +304,18 @@ jobs:
           # and silence while clip 3 (no audio track, 15-24 s) plays.
           python tools/fixture/verify.py evidence/audio-edges.mp4 --silent 15:24 --json evidence/audio-edges.json > evidence/audio-edges.txt || status=1
           tee -a "$GITHUB_STEP_SUMMARY" < evidence/audio-edges.txt
+          # Smaller file (issue #87): HEVC at the same size, every frame checked, and smaller than
+          # the H.264 export of the same project at the same size (twice the bitrate).
+          read -r hevc_id _ < <(sed -n 2p evidence/smaller-result.txt)
+          read -r avc_id _ < <(sed -n 3p evidence/smaller-result.txt)
+          for pair in "smaller-hevc:$hevc_id" "smaller-avc:$avc_id"; do
+            f=evidence/${pair%%:*}.mp4 id=${pair#*:}
+            python tools/fixture/verify.py "$f" --profile "${id%%-*}-${id##*-}" --json "${f%.mp4}.json" > "${f%.mp4}.txt" || status=1
+            tee -a "$GITHUB_STEP_SUMMARY" < "${f%.mp4}.txt"
+          done
+          hevc_bytes=$(stat -c%s evidence/smaller-hevc.mp4) avc_bytes=$(stat -c%s evidence/smaller-avc.mp4)
+          echo "Smaller file at $(head -1 evidence/smaller-result.txt): HEVC $hevc_bytes bytes, H.264 $avc_bytes bytes ($((100 * hevc_bytes / avc_bytes))%)" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$hevc_bytes" -ge "$avc_bytes" ]; then echo "::error::The smaller file is not smaller than H.264"; status=1; fi
           cat evidence/rescue.json >> "$GITHUB_STEP_SUMMARY"
           exit $status
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

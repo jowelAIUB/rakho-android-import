@@ -45,10 +45,20 @@ data class OutputProfile(
 
     companion object {
         const val AVC = "video/avc"
+        const val HEVC = "video/hevc"
+
+        /**
+         * "Smaller file" (issue #87): HEVC codes the same picture in roughly half the bits of H.264,
+         * so the size halves at the same width and height without softening the picture. Halved,
+         * not cut further, because phone hardware HEVC encoders are less efficient than x265.
+         */
+        const val HEVC_BITRATE_PERCENT = 50
+        const val HEVC_MIN_BITRATE = 1_500_000
         const val AAC = "audio/mp4a-latm"
         const val SECTION_FRAMES = 120
 
-        fun of(quality: Quality, aspect: Aspect, rate: FrameRate = FrameRate.FPS_30): OutputProfile {
+        /** @param smaller HEVC at half the H.264 bitrate, same size (issue #87). */
+        fun of(quality: Quality, aspect: Aspect, rate: FrameRate = FrameRate.FPS_30, smaller: Boolean = false): OutputProfile {
             val short = quality.shortEdge
             val (w, h) = if (aspect.widthRatio <= aspect.heightRatio) {
                 short to evenRound(short.toLong() * aspect.heightRatio / aspect.widthRatio)
@@ -57,6 +67,10 @@ data class OutputProfile(
             }
             val pixels = w.toLong() * h
             val bitrate = (quality.videoBitrate * pixels / (1080L * 1920L)).toInt().coerceAtLeast(2_000_000)
+            if (smaller) {
+                val hevc = (bitrate.toLong() * HEVC_BITRATE_PERCENT / 100).toInt().coerceAtLeast(HEVC_MIN_BITRATE)
+                return OutputProfile(width = w, height = h, rate = rate, videoMime = HEVC, videoBitrate = hevc)
+            }
             return OutputProfile(width = w, height = h, rate = rate, videoBitrate = bitrate)
         }
 

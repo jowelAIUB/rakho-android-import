@@ -90,6 +90,9 @@
     <string name="export_qualities_checking">Checking what this phone can export…</string>
     <string name="export_quality_unsupported">%1$s isn\'t available: this phone\'s video encoder can\'t make that size.</string>
     <string name="export_no_quality">This phone\'s video encoder can\'t make any of these sizes.</string>
+    <string name="export_smaller">Smaller file</string>
+    <string name="export_smaller_body">Same resolution, about half the size (HEVC). Plays on phones and most apps; some older computers can\'t play it.</string>
+    <string name="export_smaller_unsupported">This phone can\'t make a smaller HEVC file at %1$s.</string>
     <string name="export_rescue">Export Rescue (experimental)</string>
     <string name="export_rescue_body">Saves verified 4-second parts so a failed export can resume. Uses more temporary space.</string>
     <string name="export_estimate">About %1$s · needs %2$s free while exporting</string>

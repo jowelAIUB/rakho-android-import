@@ -42,6 +42,21 @@ class RenderPlanTest {
     }
 
     @Test
+    fun `smaller file keeps the size and halves the bitrate with HEVC`() {
+        val small = OutputProfile.of(Quality.P1080, Aspect.PORTRAIT_9_16, smaller = true)
+        assertThat(small.width to small.height).isEqualTo(1080 to 1920)
+        assertThat(small.videoMime).isEqualTo(OutputProfile.HEVC)
+        assertThat(small.videoBitrate).isEqualTo(6_000_000)
+        assertThat(small.id).isEqualTo("1080x1920-30fps-hevc")
+        assertThat(profile.videoMime).isEqualTo(OutputProfile.AVC)
+        // 720p's 2.67 Mbps would halve below a watchable rate: held at the floor.
+        val small720 = OutputProfile.of(Quality.P720, Aspect.SQUARE_1_1, smaller = true)
+        assertThat(small720.videoBitrate).isEqualTo(OutputProfile.HEVC_MIN_BITRATE)
+        assertThat(OutputProfile.of(Quality.P720, Aspect.PORTRAIT_9_16, smaller = true).videoBitrate)
+            .isLessThan(OutputProfile.of(Quality.P720, Aspect.PORTRAIT_9_16).videoBitrate)
+    }
+
+    @Test
     fun `the fixture plans sections of at most 120 frames that never cross a cut`() {
         val p = plan()
         assertThat(p.totalFrames).isEqualTo(1200)

@@ -47,18 +47,18 @@ class MediaRenderer(private val context: Context, private val priming: AacPrimin
         composition: Composition, profile: OutputProfile, sectionSeconds: Float, out: File,
         encodeRotated: Boolean = false, onProgress: (Int) -> Unit = {},
     ): RenderResult =
-        run(composition, out, encoderFactory(profile, keyFrameSeconds = sectionSeconds, allowFallback = false), encodeRotated, onProgress)
+        run(composition, out, profile, encoderFactory(profile, keyFrameSeconds = sectionSeconds, allowFallback = false), encodeRotated, onProgress)
 
     /** Encodes the continuous audio mix only. */
     suspend fun renderAudio(composition: Composition, profile: OutputProfile, out: File, onProgress: (Int) -> Unit = {}): RenderResult =
-        run(composition, out, encoderFactory(profile, keyFrameSeconds = 1f, allowFallback = false), encodeRotated = false, onProgress)
+        run(composition, out, profile, encoderFactory(profile, keyFrameSeconds = 1f, allowFallback = false), encodeRotated = false, onProgress)
 
     /** Encodes the whole timeline in one pass, allowing a reported fallback when the device needs it. */
     suspend fun renderFull(
         composition: Composition, profile: OutputProfile, out: File,
         encodeRotated: Boolean = false, onProgress: (Int) -> Unit = {},
     ): RenderResult =
-        run(composition, out, encoderFactory(profile, keyFrameSeconds = 1f, allowFallback = true), encodeRotated, onProgress)
+        run(composition, out, profile, encoderFactory(profile, keyFrameSeconds = 1f, allowFallback = true), encodeRotated, onProgress)
 
     private fun encoderFactory(profile: OutputProfile, keyFrameSeconds: Float, allowFallback: Boolean): Codec.EncoderFactory {
         val base = DefaultEncoderFactory.Builder(context)
@@ -78,12 +78,13 @@ class MediaRenderer(private val context: Context, private val priming: AacPrimin
      * @param encodeRotated the device's encoder takes this portrait size only as landscape
      *   (issue #47): let Transformer encode landscape pixels with a quarter-turn rotation tag.
      */
-    private suspend fun run(composition: Composition, out: File, factory: Codec.EncoderFactory, encodeRotated: Boolean, onProgress: (Int) -> Unit): RenderResult =
+    private suspend fun run(composition: Composition, out: File, profile: OutputProfile, factory: Codec.EncoderFactory, encodeRotated: Boolean, onProgress: (Int) -> Unit): RenderResult =
         withContext(Dispatchers.Main.immediate) {
             coroutineScope {
                 var fallback = false
                 val transformer = Transformer.Builder(context)
-                    .setVideoMimeType(MimeTypes.VIDEO_H264)
+                    // H.264, or HEVC for "Smaller file" (issue #87). Part of every section digest.
+                    .setVideoMimeType(profile.videoMime)
                     .setAudioMimeType(MimeTypes.AUDIO_AAC)
                     .setEncoderFactory(factory)
                     // Upright pixels wherever the encoder takes the portrait size. Where it states

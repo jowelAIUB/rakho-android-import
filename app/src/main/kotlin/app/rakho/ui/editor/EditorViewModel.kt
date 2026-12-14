@@ -279,27 +279,31 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
 
     /**
      * The export sheet's qualities for this project's canvas: each one this phone's encoder can
-     * make (in either orientation, issue #47), and the one to select first (issue #69).
+     * make (in either orientation, issue #47), whether it can also make each as a smaller HEVC
+     * file (issue #87), and the one to select first (issue #69).
      */
     suspend fun qualityChoices(): Pair<List<QualityOption>, Quality?> = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
         val s = _state.value
         val supported = Quality.entries.associateWith { q ->
             graph.capabilities.check(OutputProfile.of(q, s.timeline.canvas.aspect), emptyList()).encoderSupportsProfile
         }
+        val smaller = Quality.entries.associateWith { q ->
+            graph.capabilities.check(OutputProfile.of(q, s.timeline.canvas.aspect, smaller = true), emptyList()).encoderSupportsProfile
+        }
         val sourceShortEdge = s.timeline.sourceIds.mapNotNull { s.sources[it] }
             .filter { it.hasVideo && it.width > 0 && it.height > 0 }
             .maxOfOrNull { minOf(it.width, it.height) }
-        QualityChoice.of(supported, sourceShortEdge)
+        QualityChoice.of(supported, sourceShortEdge, smaller)
     }
 
     /** Starts (or returns the open) export job for the saved revision. */
-    fun export(quality: Quality, rescue: Boolean, onJob: (String) -> Unit) {
+    fun export(quality: Quality, smaller: Boolean, rescue: Boolean, onJob: (String) -> Unit) {
         viewModelScope.launch {
             saveLock.withLock {
                 if (_state.value.save != SaveStatus.SAVED) return@launch
                 val t = history.current
                 val started = graph.exports.startOrGet(UUID.randomUUID().toString(), UUID.randomUUID().toString(), projectId,
-                    revisionId, OutputProfile.of(quality, t.canvas.aspect), t.durationFrames, rescue)
+                    revisionId, OutputProfile.of(quality, t.canvas.aspect, smaller = smaller), t.durationFrames, rescue)
                 player.pause()
                 try {
                     graph.launcher.start(started.job.id)

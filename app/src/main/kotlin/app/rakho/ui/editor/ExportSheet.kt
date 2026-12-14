@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import app.rakho.R
@@ -29,6 +30,8 @@ import app.rakho.ui.theme.Rakho
 /**
  * Screen 13: quality, rescue opt-in, real size estimate and the actual cost (free, no watermark).
  * Only qualities this phone's encoder can make are selectable; the others say why (issue #69).
+ * "Smaller file" keeps the resolution and encodes HEVC at half the bitrate, where the phone can
+ * make HEVC at the chosen quality; otherwise it is disabled and says why (issue #87).
  *
  * @param options null while the phone's codecs are being checked.
  * @param recommended the quality selected first, or null if the phone can make none of them.
@@ -40,10 +43,13 @@ internal fun ExportSheet(
     aspect: Aspect,
     durationFrames: Long,
     rescueDefault: Boolean,
-    start: (Quality, Boolean) -> Unit,
+    start: (quality: Quality, smaller: Boolean, rescue: Boolean) -> Unit,
 ) {
     var quality by rememberSaveable(recommended) { mutableStateOf(recommended) }
     var rescue by rememberSaveable { mutableStateOf(rescueDefault) }
+    var smallerAsked by rememberSaveable { mutableStateOf(false) }
+    val smallerOk = options?.firstOrNull { it.quality == quality }?.smallerSupported == true
+    val smaller = smallerAsked && smallerOk
     Text(stringResource(R.string.export_settings), style = MaterialTheme.typography.titleLarge)
     Text(stringResource(R.string.export_quality))
     if (options == null) {
@@ -61,6 +67,19 @@ internal fun ExportSheet(
         }
         if (recommended == null) Text(stringResource(R.string.export_no_quality), color = Rakho.Warning)
     }
+    quality?.let { chosen ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.export_smaller))
+                Text(
+                    if (smallerOk) stringResource(R.string.export_smaller_body)
+                    else stringResource(R.string.export_smaller_unsupported, "${chosen.shortEdge}p"),
+                    style = MaterialTheme.typography.bodyMedium, color = Rakho.Muted,
+                )
+            }
+            Switch(smaller, { smallerAsked = it }, enabled = smallerOk, modifier = Modifier.testTag("export_smaller"))
+        }
+    }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(R.string.export_rescue))
@@ -69,9 +88,9 @@ internal fun ExportSheet(
         Switch(rescue, { rescue = it })
     }
     quality?.let { q ->
-        val estimate = StorageEstimate.of(OutputProfile.of(q, aspect), durationFrames)
+        val estimate = StorageEstimate.of(OutputProfile.of(q, aspect, smaller = smaller), durationFrames)
         Text(stringResource(R.string.export_estimate, formatBytes(estimate.outputBytes), formatBytes(estimate.peakBytes)), color = Rakho.Muted)
     }
     Text(stringResource(R.string.export_cost), color = Rakho.Action)
-    PrimaryButton(stringResource(R.string.export_start), { quality?.let { start(it, rescue) } }, enabled = quality != null)
+    PrimaryButton(stringResource(R.string.export_start), { quality?.let { start(it, smaller, rescue) } }, enabled = quality != null)
 }

@@ -190,6 +190,13 @@ class VerifierTest(unittest.TestCase):
         report = check(self.ref, profile="1080p-avc")
         self.assertFailsWith(report, "size 270x480, expected 1080x1920")
 
+    def test_any_size_profile_checks_codec_and_size(self):
+        # Issue #87: the emulator's HEVC encoder may only take small canvases.
+        self.assertFailsWith(check(self.ref, profile="270x480-hevc"), "video codec h264, expected hevc")
+        self.assertNotIn("size", " ".join(check(self.ref, profile="270x480-hevc").failures))
+        with self.assertRaises(V.argparse.ArgumentTypeError):
+            V.profile_spec("big-hevc")
+
 
 class RescueTest(unittest.TestCase):
     """Section store behaviour behind the rescue proof."""

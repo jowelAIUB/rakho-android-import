@@ -47,4 +47,14 @@ class QualityChoiceTest {
         assertThat(pick).isNull()
         assertThat(options.none { it.supported }).isTrue()
     }
+
+    @Test
+    fun `smaller file is offered only where the quality itself works and HEVC does`() {
+        val (options, _) = QualityChoice.of(
+            mapOf(Quality.P1080 to true, Quality.P720 to false), 1080,
+            smaller = mapOf(Quality.P1080 to true, Quality.P720 to true),
+        )
+        assertThat(options).containsExactly(QualityOption(Quality.P1080, true, true), QualityOption(Quality.P720, false, false)).inOrder()
+        assertThat(QualityChoice.of(both, 1080).first.none { it.smallerSupported }).isTrue()
+    }
 }

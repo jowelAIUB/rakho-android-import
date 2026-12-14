@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -39,8 +40,21 @@ BAND_W = 320  # decoded marker band is scaled to this width
 PROFILES = {
     "1080p-avc": {"codec": "h264", "width": 1080, "height": 1920, "audio": "aac", "sample_rate": 48000},
     "720p-avc": {"codec": "h264", "width": 720, "height": 1280, "audio": "aac", "sample_rate": 48000},
+    "1080p-hevc": {"codec": "hevc", "width": 1080, "height": 1920, "audio": "aac", "sample_rate": 48000},
+    "720p-hevc": {"codec": "hevc", "width": 720, "height": 1280, "audio": "aac", "sample_rate": 48000},
 }
 MAX_LISTED = 20
+CODECS = {"avc": "h264", "hevc": "hevc"}
+
+
+def profile_spec(name: str) -> dict:
+    """A named delivery profile, or any "WIDTHxHEIGHT-avc|hevc" (issue #87's small HEVC canvas)."""
+    if name in PROFILES:
+        return PROFILES[name]
+    m = re.fullmatch(r"(\d+)x(\d+)-(avc|hevc)", name)
+    if not m:
+        raise argparse.ArgumentTypeError(f"unknown profile {name}")
+    return {"codec": CODECS[m[3]], "width": int(m[1]), "height": int(m[2]), "audio": "aac", "sample_rate": 48000}
 
 
 class Unreadable(Exception):
@@ -165,7 +179,7 @@ def verify(path: Path, start: int, count: int, timeline_frames: int, check_audio
                           frame_rate=video.get("r_frame_rate"))
 
     if profile:
-        want = PROFILES[profile]
+        want = profile_spec(profile)
         if video["codec_name"] != want["codec"]:
             report.fail(f"video codec {video['codec_name']}, expected {want['codec']}")
         if (width, height) != (want["width"], want["height"]):
@@ -312,13 +326,18 @@ def main() -> int:
     p.add_argument("--timeline-frames", type=int, default=S.TOTAL_FRAMES,
                    help="length of the full timeline, which places the final-frame flash")
     p.add_argument("--no-audio", action="store_true", help="skip audio checks (video-only sections)")
-    p.add_argument("--profile", choices=sorted(PROFILES))
+    p.add_argument("--profile", help=f"{', '.join(sorted(PROFILES))}, or WIDTHxHEIGHT-avc|hevc")
     p.add_argument("--audio-priming-samples", type=int, default=0,
                    help="samples to discard when a muxer wrote no edit list; reported in the result")
     p.add_argument("--json", type=Path, help="write the report as JSON")
     p.add_argument("--silent", action="append", default=[], metavar="START:END",
                    help="seconds of output that must be silent (repeatable)")
     a = p.parse_args()
+    if a.profile:
+        try:
+            profile_spec(a.profile)
+        except argparse.ArgumentTypeError as e:
+            p.error(str(e))
     silent = [tuple(float(v) for v in r.split(":")) for r in a.silent]
     try:
         report = verify(a.file, a.start, a.frames, a.timeline_frames, not a.no_audio, a.profile,

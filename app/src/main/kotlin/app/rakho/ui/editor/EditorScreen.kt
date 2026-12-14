@@ -194,10 +194,10 @@ fun EditorScreen(graph: AppGraph, projectId: String, onBack: () -> Unit, onExpor
                     Tool.EXPORT -> {
                         // What this phone can encode is checked off the main thread when the sheet opens.
                         val choices by produceState<Pair<List<QualityOption>, Quality?>?>(null) { value = vm.qualityChoices() }
-                        ExportSheet(choices?.first, choices?.second, t.canvas.aspect, t.durationFrames, graph.preferences.rescueByDefault) { q, r ->
+                        ExportSheet(choices?.first, choices?.second, t.canvas.aspect, t.durationFrames, graph.preferences.rescueByDefault) { q, small, r ->
                             tool = null
                             if (Build.VERSION.SDK_INT >= 33) notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            vm.export(q, r, onExportStarted)
+                            vm.export(q, small, r, onExportStarted)
                         }
                     }
                 }
