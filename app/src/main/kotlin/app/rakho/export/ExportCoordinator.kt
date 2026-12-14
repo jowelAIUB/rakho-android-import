@@ -50,6 +50,8 @@ import app.rakho.media.SectionCheck
 import app.rakho.media.SectionFile
 import app.rakho.media.SectionStore
 import app.rakho.media.SectionVerifier
+import app.rakho.media.SubtitlePublisher
+import app.rakho.domain.export.Subtitles
 import app.rakho.media.SourceProber
 import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.CancellationException
@@ -88,6 +90,7 @@ class ExportCoordinator(
     private val publisher: GalleryPublisher,
     private val capabilities: Capabilities = Capabilities(),
     private val planner: RenderPlanner = RenderPlanner(RENDERER_VERSION),
+    private val subtitles: SubtitlePublisher = SubtitlePublisher(context.contentResolver),
 ) {
     private val owner = "worker-" + UUID.randomUUID()
 
@@ -291,9 +294,29 @@ class ExportCoordinator(
             return fail(jobId, attempt, JobFailure(FailureKind.PUBLISH_FAILED))
         }
         event(jobId, JobEvent.Published(attempt, uri.toString(), output.length())) ?: return RunOutcome.NOT_OWNER
+        saveSubtitles(jobId)
         // The gallery copy is verified; private working files are no longer needed.
         store.cleanup(exports.protectedJobIds())
         return RunOutcome.COMPLETED
+    }
+
+    /**
+     * Saves the captions as subtitle files beside the export (issue #105): the original and
+     * every added language, named after the video. A video is never failed for its subtitles.
+     */
+    private suspend fun saveSubtitles(jobId: String) {
+        try {
+            val job = exports.get(jobId) ?: return
+            val (_, timeline) = projects.loadRevision(job.revisionId) ?: return
+            if (timeline.captions.isEmpty()) return
+            val base = "Rakho-${jobId.take(8)}"
+            for (language in listOf<String?>(null) + timeline.captionLanguages) {
+                subtitles.publish(Subtitles.fileName(base, language), Subtitles.srt(timeline.captions, timeline.rate, language))
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
+            android.util.Log.w("RakhoExport", "subtitles not saved: ${e.javaClass.simpleName}")
+        }
     }
 
     /** Pauses a running job at the user's request or when the system stops background work. */

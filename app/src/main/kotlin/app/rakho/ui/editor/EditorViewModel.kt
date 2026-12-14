@@ -277,7 +277,8 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
     fun editCaption() {
         val c = selectedCaptionOrNull() ?: return
         player.pause()
-        _state.update { it.copy(editing = CaptionEdit(c.id, c.text, c.style.verticalPosition)) }
+        // The text in the language being shown: that is the one typing changes (issue #105).
+        _state.update { it.copy(editing = CaptionEdit(c.id, c.textIn(history.current.shownLanguage), c.style.verticalPosition)) }
     }
 
     fun cancelCaption() = _state.update { it.copy(editing = null) }
@@ -301,11 +302,24 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
             }
         } else {
             val c = t.captions.firstOrNull { it.id == edit.id } ?: return
-            if (c.text == text.trim() && c.style.verticalPosition == verticalPosition) return
-            if (apply("edit caption") { editor.updateCaption(it, c.id, c.range, text, c.style.copy(verticalPosition = verticalPosition)) }) {
+            if (c.textIn(t.shownLanguage) == text.trim() && c.style.verticalPosition == verticalPosition) return
+            // One edit, one Undo: the place for every language, the text for the shown one.
+            val changed = apply("edit caption") { tl ->
+                when (val placed = editor.updateCaption(tl, c.id, c.range, c.text, c.style.copy(verticalPosition = verticalPosition))) {
+                    is EditResult.Applied -> editor.setCaptionText(placed.timeline, c.id, text)
+                    else -> placed
+                }
+            }
+            if (changed) {
                 _state.update { it.copy(done = EditDone.CAPTION_EDITED) }
             }
         }
+    }
+
+    /** Shows (and burns in) a caption language, or the original when null (issue #105). */
+    fun showLanguage(language: String?) {
+        if (history.current.shownLanguage == language) return
+        apply("caption language") { editor.setShownLanguage(it, language) }
     }
 
     /** Moves or resizes a caption on the timeline. */

@@ -152,6 +152,18 @@ class RenderPlanTest {
     }
 
     @Test
+    fun `switching the shown caption language re-renders only sections with captions`() {
+        val captioned = editor.addCaption(base, FrameRange(100, 200), "Good morning").applied() // sections 0 [0,120) and 1 [120,210)
+        val es = editor.setTranslations(captioned, "es", emptyMap()).applied()
+        val translated = editor.setCaptionText(editor.setShownLanguage(es, "es").applied(), es.captions.single().id, "Buenos días").applied()
+        val p = plan(captioned)
+        val report = SectionReuse.decide(plan(translated), committed(p, 0..11)) { FileCheck.OK }
+        assertThat(report.invalid.keys).containsExactly(0, 1)
+        // Adding a language without showing it changes nothing that is burned in.
+        assertThat(SectionReuse.decide(plan(es), committed(p, 0..11)) { FileCheck.OK }.reusable).hasSize(12)
+    }
+
+    @Test
     fun `music and volume do not change video sections but change the audio digest`() {
         val music = SourceInfo(SourceId("music"), 60_000_000, hasVideo = false, contentDigest = "m")
         val sources = DhakaDiaries.sources + (music.id to music)

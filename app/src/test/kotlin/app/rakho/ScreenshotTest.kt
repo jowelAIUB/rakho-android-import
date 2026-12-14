@@ -206,6 +206,19 @@ class ScreenshotTest(private val variant: Variant) {
     fun editorCaptionSelected(): Unit = shot("editor_caption_selected") { EditorParts(selected = null, selectedCaption = CaptionId("t1")) }
 
     @Test
+    fun editorCaptionLanguages(): Unit = shot("editor_caption_languages") {
+        val translated = timeline.copy(
+            captions = timeline.captions.map { it.copy(translations = mapOf("es" to "Buenos días, Dhaka", "hi" to "सुप्रभात")) },
+            shownLanguage = "es",
+        )
+        Column(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxWidth())
+            app.rakho.ui.editor.CaptionLanguageSwitcher(translated.captionLanguages, translated.shownLanguage) {}
+            EditorTimeline(translated, 240, null, emptySet(), { _, _ -> null }, {}, {}, {}, {})
+        }
+    }
+
+    @Test
     fun captionOnPreview(): Unit = shot("caption_editor") {
         Box(Modifier.padding(24.dp).aspectRatio(9f / 16f).background(Rakho.Surface)) {
             CaptionEditor(CaptionEdit(CaptionId("t1"), "ঢাকা ডায়েরি · শুভ সকাল", 0.7f), onDone = { _, _ -> }, onCancel = {})

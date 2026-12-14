@@ -172,7 +172,8 @@ class RenderPlanner(
                     look = clip.look,
                 )
             }
-            val captions = timeline.captions.filter { it.range.overlaps(range) }.map(::dependency)
+            // The burned-in text: switching the shown language re-renders only sections with captions.
+            val captions = timeline.shownCaptions.filter { it.range.overlaps(range) }.map(::dependency)
             val digest = digestOf(
                 SectionDigestInput(SCHEMA, rendererVersion, profile, timeline.canvas, timeline.rate, range,
                     canonicalPieces(inputs), captions),

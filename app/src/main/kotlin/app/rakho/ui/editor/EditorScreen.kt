@@ -236,6 +236,9 @@ private fun ToolButton(label: String, enabled: Boolean = true, onClick: () -> Un
 private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit, vm: EditorViewModel) {
     val clip = s.selected?.let { s.timeline.clips.getOrNull(it) }
     val caption = s.selectedCaption?.let { id -> s.timeline.captions.firstOrNull { it.id == id } }
+    if (clip == null && s.timeline.captionLanguages.isNotEmpty()) {
+        CaptionLanguageSwitcher(s.timeline.captionLanguages, s.timeline.shownLanguage, vm::showLanguage)
+    }
     if (caption != null) {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             ToolButton(stringResource(R.string.caption_edit)) { vm.editCaption() }
@@ -271,6 +274,24 @@ private fun EditorTools(s: EditorState, canSplit: Boolean, open: (Tool) -> Unit,
             ToolButton(stringResource(R.string.tool_canvas)) { open(Tool.CANVAS) }
         }
     }
+}
+
+/**
+ * Which caption language the preview shows and the export burns in (issue #105): the original
+ * or an added language, by its own name ("Español", "हिन्दी"). Wraps at large text sizes.
+ */
+@Composable
+internal fun CaptionLanguageSwitcher(languages: List<String>, shown: String?, onShow: (String?) -> Unit) {
+    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(shown == null, { onShow(null) }, label = { Text(stringResource(R.string.caption_original)) })
+        for (tag in languages) FilterChip(shown == tag, { onShow(tag) }, label = { Text(languageName(tag)) })
+    }
+}
+
+/** A language's name in itself, capitalised as it would start a sentence: "es" → "Español". */
+internal fun languageName(tag: String): String {
+    val locale = java.util.Locale.forLanguageTag(tag)
+    return locale.getDisplayName(locale).replaceFirstChar { it.titlecase(locale) }.ifBlank { tag }
 }
 
 /** "Clip split · Undo" and the like after each clip edit; goes away by itself otherwise. */

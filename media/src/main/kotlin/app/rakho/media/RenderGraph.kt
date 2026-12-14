@@ -63,7 +63,7 @@ class RenderGraph(
                 .setEffects(Effects(emptyList(), listOfNotNull(dropToRate(timeline, piece.sourceId)) + Looks.effects(clip.look) + canvasTransform(timeline.canvas, profile)))
                 .build()
         }
-        val captions = timeline.captions.filter { it.range.overlaps(section.range) }
+        val captions = timeline.shownCaptions.filter { it.range.overlaps(section.range) }
         val overlay = if (captions.isEmpty()) emptyList() else listOf<Effect>(
             OverlayEffect(ImmutableList.of<TextureOverlay>(CaptionOverlay(captions, profile.width, profile.height, timeline.rate, section.range.start, typeface))),
         )
@@ -86,7 +86,7 @@ class RenderGraph(
                 .build()
         }).build()
         val overlay = if (timeline.captions.isEmpty()) emptyList() else listOf<Effect>(
-            OverlayEffect(ImmutableList.of<TextureOverlay>(CaptionOverlay(timeline.captions, profile.width, profile.height, timeline.rate, 0, typeface))),
+            OverlayEffect(ImmutableList.of<TextureOverlay>(CaptionOverlay(timeline.shownCaptions, profile.width, profile.height, timeline.rate, 0, typeface))),
         )
         val sequences = listOfNotNull(video, musicSequence(timeline))
         return Composition.Builder(sequences).setEffects(Effects(emptyList(), overlay + extraEffects))

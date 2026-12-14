@@ -101,13 +101,22 @@ data class CaptionStyle(
     }
 }
 
+/**
+ * One caption: a single timing with its text in the original language and, optionally, in
+ * other languages (issue #105). Moving or resizing it changes every language at once.
+ */
 @Serializable
 data class Caption(
     val id: CaptionId,
     val range: FrameRange,
     val text: String,
     val style: CaptionStyle = CaptionStyle(),
-)
+    /** Text per BCP-47 language tag ("es", "hi", "zh-TW"...), beside the original [text]. */
+    val translations: Map<String, String> = emptyMap(),
+) {
+    /** The text in [language], or the original when [language] is null or has no text here. */
+    fun textIn(language: String?): String = language?.let { translations[it] } ?: text
+}
 
 @Serializable
 data class MusicTrack(
@@ -140,8 +149,19 @@ data class Timeline(
     val captions: List<Caption> = emptyList(),
     val music: MusicTrack? = null,
     val canvas: Canvas = Canvas(),
+    /** The captions' original language, when known (e.g. from speech recognition). */
+    val captionLanguage: String? = null,
+    /** The language the preview shows and the export burns in; null is the original. */
+    val shownLanguage: String? = null,
 ) {
     val durationFrames: Long get() = clips.sumOf { it.frames }
+
+    /** Every added caption language, in the order first added. */
+    val captionLanguages: List<String> get() = captions.flatMap { it.translations.keys }.distinct()
+
+    /** The captions as shown and burned in: each with its text in [shownLanguage]. */
+    val shownCaptions: List<Caption> get() =
+        if (shownLanguage == null) captions else captions.map { it.copy(text = it.textIn(shownLanguage)) }
 
     /** Timeline frame at which each clip starts. */
     val clipStarts: List<Long>

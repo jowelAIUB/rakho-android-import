@@ -62,6 +62,7 @@
     <string name="split_hint">Move the playhead inside the clip to split it.</string>
     <string name="done_moved">Clip moved</string>
     <string name="tool_text">Text</string>
+    <string name="caption_original">Original</string>
     <string name="caption_edit">Edit text</string>
     <string name="caption_delete">Delete caption</string>
     <string name="caption_hint">Type your caption</string>

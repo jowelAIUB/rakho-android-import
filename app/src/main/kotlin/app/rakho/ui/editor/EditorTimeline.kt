@@ -197,7 +197,8 @@ internal fun EditorTimeline(
                 Spacer(Modifier.width(half))
                 Box(Modifier.width(total).height(CAPTION_ROW_HEIGHT).clickable(onClick = onCaptions)
                     .semantics { contentDescription = "captions" }.testTag("timeline_captions")) {
-                    timeline.captions.forEachIndexed { i, cap ->
+                    // In the language being shown (issue #105).
+                    timeline.shownCaptions.forEachIndexed { i, cap ->
                         CaptionBlock(cap, i, cap.id == selectedCaption, timeline, { onSelectCaption(cap.id) }, { onRetimeCaption(cap.id, it) })
                     }
                 }

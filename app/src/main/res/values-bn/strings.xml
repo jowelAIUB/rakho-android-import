@@ -51,6 +51,7 @@
     <string name="split_hint">ভাগ করতে প্লেহেড ক্লিপের ভেতরে আনুন।</string>
     <string name="done_moved">ক্লিপ সরানো হয়েছে</string>
     <string name="tool_text">টেক্সট</string>
+    <string name="caption_original">মূল ভাষা</string>
     <string name="caption_edit">টেক্সট এডিট</string>
     <string name="caption_delete">ক্যাপশন মুছুন</string>
     <string name="caption_hint">ক্যাপশন লিখুন</string>

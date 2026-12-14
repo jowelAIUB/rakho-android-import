@@ -35,6 +35,16 @@ class CaptionExportTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val graph = context.graph
 
+    /** A file Rakho saved in Download/Rakho, or a failure naming what is there instead. */
+    private fun readDownload(name: String): String {
+        val collection = android.provider.MediaStore.Downloads.getContentUri(android.provider.MediaStore.VOLUME_EXTERNAL_PRIMARY)
+        val id = context.contentResolver.query(collection, arrayOf(android.provider.MediaStore.MediaColumns._ID),
+            "${android.provider.MediaStore.MediaColumns.DISPLAY_NAME} = ?", arrayOf(name), null)?.use { c -> if (c.moveToFirst()) c.getLong(0) else null }
+            ?: throw AssertionError("$name not in Downloads")
+        val uri = android.content.ContentUris.withAppendedId(collection, id)
+        return context.contentResolver.openInputStream(uri)!!.use { it.readBytes().toString(Charsets.UTF_8) }
+    }
+
     @Test
     fun banglaCaptionInTheExportMatchesTheRenderer() {
         runBlocking {
@@ -42,13 +52,19 @@ class CaptionExportTest {
             val (revision, imported) = FixtureProject.import(graph, dir)
             val project = graph.projects.loadRevision(revision.toLong())!!.first.projectId
             val editor = TimelineEditor({ null }, IdGenerator { "cap" })
-            val timeline = (editor.addCaption(imported, FrameRange(30, 120), "ঢাকা ডায়েরি · শুভ সকাল 1080p") as EditResult.Applied).timeline
+            val captioned = (editor.addCaption(imported, FrameRange(30, 120), "ঢাকা ডায়েরি · শুভ সকাল 1080p") as EditResult.Applied).timeline
+            // An English translation, not shown: the Bangla original is burned in (issue #105).
+            val timeline = (editor.setTranslations(captioned, "en", mapOf(captioned.captions.single().id to "Dhaka Diaries · Good morning 1080p")) as EditResult.Applied).timeline
             val saved = graph.projects.commit(project, revision.toLong(), timeline, "caption")
             val newRevision = (saved as app.rakho.data.SaveResult.Saved).revisionId
             val profile = FixtureProject.profile(dir)
             val job = graph.exports.startOrGet(UUID.randomUUID().toString(), UUID.randomUUID().toString(), project,
                 newRevision, profile, timeline.durationFrames, rescueEnabled = false).job
             assertEquals(ExportReports.forJob(context, job.id), RunOutcome.COMPLETED, graph.coordinator.run(job.id))
+            // Issue #105: the original and each language are saved as SubRip files in Download/Rakho.
+            val base = "Rakho-${job.id.take(8)}"
+            assertEquals("1\n00:00:01,000 --> 00:00:04,000\nঢাকা ডায়েরি · শুভ সকাল 1080p\n\n", readDownload("$base.srt"))
+            assertEquals("1\n00:00:01,000 --> 00:00:04,000\nDhaka Diaries · Good morning 1080p\n\n", readDownload("$base.en.srt"))
             val out = File(context.filesDir, "caption-export.mp4")
             context.contentResolver.openInputStream(Uri.parse(graph.exports.get(job.id)!!.outputUri))!!.use { i -> out.outputStream().use { i.copyTo(it) } }
 
