@@ -1,0 +1,24 @@
+{
+  "comment": "Vosk small models (alphacephei.com/vosk/models), Apache-2.0 unless noted there. Checked by tools/ci/check_vosk_models.py. Issue #112.",
+  "base": "https://alphacephei.com/vosk/models/",
+  "models": [
+    {"locale": "en-US", "name": "vosk-model-small-en-us-0.15", "mb": 40},
+    {"locale": "en-IN", "name": "vosk-model-small-en-in-0.4", "mb": 36},
+    {"locale": "hi-IN", "name": "vosk-model-small-hi-0.22", "mb": 42},
+    {"locale": "es-ES", "name": "vosk-model-small-es-0.42", "mb": 39},
+    {"locale": "fr-FR", "name": "vosk-model-small-fr-0.22", "mb": 41},
+    {"locale": "de-DE", "name": "vosk-model-small-de-0.15", "mb": 45},
+    {"locale": "pt-BR", "name": "vosk-model-small-pt-0.3", "mb": 31},
+    {"locale": "it-IT", "name": "vosk-model-small-it-0.22", "mb": 48},
+    {"locale": "nl-NL", "name": "vosk-model-small-nl-0.22", "mb": 39},
+    {"locale": "ru-RU", "name": "vosk-model-small-ru-0.22", "mb": 45},
+    {"locale": "pl-PL", "name": "vosk-model-small-pl-0.22", "mb": 50},
+    {"locale": "tr-TR", "name": "vosk-model-small-tr-0.3", "mb": 35},
+    {"locale": "vi-VN", "name": "vosk-model-small-vn-0.4", "mb": 32},
+    {"locale": "zh-CN", "name": "vosk-model-small-cn-0.22", "mb": 42},
+    {"locale": "ja-JP", "name": "vosk-model-small-ja-0.22", "mb": 48},
+    {"locale": "ko-KR", "name": "vosk-model-small-ko-0.22", "mb": 82},
+    {"locale": "fa-IR", "name": "vosk-model-small-fa-0.42", "mb": 53},
+    {"locale": "uz-UZ", "name": "vosk-model-small-uz-0.22", "mb": 49}
+  ]
+}

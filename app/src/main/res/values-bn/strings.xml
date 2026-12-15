@@ -81,10 +81,12 @@
     <string name="done_translated">ক্যাপশন অনুবাদ হয়েছে</string>
     <string name="settings_language_packs">ভাষা প্যাক</string>
     <string name="settings_language_packs_none">কোনো ভাষা প্যাক ডাউনলোড করা নেই।</string>
+    <string name="settings_pack_translation">অনুবাদ</string>
+    <string name="settings_pack_speech">স্পিচ রিকগনিশন</string>
     <string name="settings_language_pack_delete">মুছুন</string>
     <string name="auto_tool">অটো ক্যাপশন</string>
     <string name="auto_title">কথা থেকে ক্যাপশন</string>
-    <string name="auto_note">Rakho এই ফোনেই আপনার ক্লিপের শব্দ শুনে সময়সহ ক্যাপশন লেখে। মিউজিক বাদ থাকে। পরে প্রতিটি ক্যাপশন এডিট করা যায়।</string>
+    <string name="auto_note">Rakho এই ফোনেই আপনার ক্লিপের শব্দ শুনে সময়সহ ক্যাপশন লেখে। মিউজিক বাদ থাকে। পরে প্রতিটি ক্যাপশন এডিট করা যায়। ফোনে Google-এর স্পিচ রিকগনিশন থাকলে সেটি, না থাকলে একটি ফ্রি অফলাইন মডেল ব্যবহার হয় (প্রতি ভাষায় একবার প্রায় ৪০ MB)।</string>
     <string name="auto_checking">এই ফোন কোন ভাষা চিনতে পারে দেখা হচ্ছে…</string>
     <string name="auto_none">এই ফোন এখনও কথা থেকে ক্যাপশন বানাতে পারে না। এর জন্য Google-এর অন-ডিভাইস স্পিচ রিকগনিশন লাগে, যা নতুন Android ফোনে সিস্টেম আপডেটের মাধ্যমে আসে।</string>
     <string name="auto_spoken">কথার ভাষা</string>

@@ -45,7 +45,7 @@ fun SettingsScreen(graph: AppGraph, onLanguageChanged: () -> Unit) {
     var reclaimable by remember { mutableLongStateOf(-1L) }
     var history by remember { mutableIntStateOf(prefs.historyToKeep) }
     var rescue by remember { mutableStateOf(prefs.rescueByDefault) }
-    var packs by remember { mutableStateOf<List<String>?>(null) }
+    var packs by remember { mutableStateOf<List<Pack>?>(null) }
     LaunchedEffect(Unit) {
         // Both at once, so the screen settles in one step.
         val (bytes, langs) = withContext(Dispatchers.IO) {
@@ -78,16 +78,21 @@ fun SettingsScreen(graph: AppGraph, onLanguageChanged: () -> Unit) {
             }, enabled = reclaimable > 0) { Text(stringResource(R.string.settings_clear)) }
         }
 
-        // Caption translation models (issue #106): what's on the phone, and a way to free the space.
+        // Translation (issue #106) and offline speech (issue #112) models: what's here, and a way to free the space.
         Text(stringResource(R.string.settings_language_packs), style = MaterialTheme.typography.titleMedium)
         packs?.let { list ->
             if (list.isEmpty()) Text(stringResource(R.string.settings_language_packs_none), color = Rakho.Muted)
-            for (tag in list) {
+            for (pack in list) {
+                val kind = stringResource(if (pack.speech) R.string.settings_pack_speech else R.string.settings_pack_translation)
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(app.rakho.ui.editor.languageName(tag), Modifier.weight(1f))
+                    Text("${app.rakho.ui.editor.languageName(pack.language)} · $kind", Modifier.weight(1f))
                     TextButton({
                         scope.launch {
-                            withContext(Dispatchers.IO) { runCatching { graph.translation.delete(tag) } }
+                            withContext(Dispatchers.IO) {
+                                try { if (pack.speech) graph.voskSpeech.store.delete(pack.id) else graph.translation.delete(pack.id) } catch (e: Exception) {
+                                    if (e is kotlinx.coroutines.CancellationException) throw e
+                                }
+                            }
                             packs = withContext(Dispatchers.IO) { downloadedPacks(graph) }
                         }
                     }) { Text(stringResource(R.string.settings_language_pack_delete), color = Rakho.Warning) }
@@ -101,9 +106,21 @@ fun SettingsScreen(graph: AppGraph, onLanguageChanged: () -> Unit) {
     }
 }
 
-/** Downloaded translation models, English (built in) left out; none if ML Kit isn't available. */
-private suspend fun downloadedPacks(graph: AppGraph): List<String> =
-    try { graph.translation.downloaded().filter { it != "en" }.sorted() } catch (e: Exception) {
+/** A downloaded model: a translation language, or an offline speech model by its folder name. */
+private data class Pack(val id: String, val language: String, val speech: Boolean)
+
+/** Downloaded translation models (English is built in) and offline speech models; none if unavailable. */
+private suspend fun downloadedPacks(graph: AppGraph): List<Pack> {
+    val translation = try { graph.translation.downloaded().filter { it != "en" }.sorted() } catch (e: Exception) {
         if (e is kotlinx.coroutines.CancellationException) throw e
         emptyList()
     }
+    val speech = try {
+        val models = graph.voskSpeech.models.associateBy { it.name }
+        graph.voskSpeech.store.installed().mapNotNull { name -> models[name]?.let { Pack(name, it.locale.toLanguageTag(), speech = true) } }
+    } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
+        emptyList()
+    }
+    return translation.map { Pack(it, it, speech = false) } + speech
+}

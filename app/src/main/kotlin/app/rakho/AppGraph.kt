@@ -1,7 +1,9 @@
 package app.rakho
 
 import android.content.Context
+import app.rakho.speech.CompositeSpeechEngine
 import app.rakho.speech.MlKitSpeechEngine
+import app.rakho.speech.VoskSpeechEngine
 import app.rakho.speech.SpeechEngine
 import app.rakho.translate.MlKitTranslationEngine
 import app.rakho.translate.TranslationEngine
@@ -55,7 +57,9 @@ class AppGraph(
     /** On-device caption translation (issue #106); created on first use, never in tests that don't ask. */
     val translation: TranslationEngine by lazy { MlKitTranslationEngine() }
     /** On-device speech recognition for automatic captions (issue #107); created on first use. */
-    val speech: SpeechEngine by lazy { MlKitSpeechEngine() }
+    /** Google's engine where the phone has it, otherwise offline Vosk (issue #112). */
+    val voskSpeech: VoskSpeechEngine by lazy { VoskSpeechEngine(appContext) }
+    val speech: SpeechEngine by lazy { CompositeSpeechEngine(MlKitSpeechEngine(), voskSpeech) }
     val coordinator = ExportCoordinator(app, projects, sources, exports, sectionStore, renderer, prober, publisher, capabilities)
     val preferences = Preferences(app)
 

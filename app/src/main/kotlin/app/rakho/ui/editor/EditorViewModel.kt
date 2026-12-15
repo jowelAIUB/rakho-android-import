@@ -331,7 +331,7 @@ class EditorViewModel(private val graph: AppGraph, val projectId: String) : View
     /** Spoken languages this phone can recognise, each checked on the phone (issue #107). */
     suspend fun speechLanguages(): List<Pair<java.util.Locale, app.rakho.speech.SpeechAvailability>> =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            app.rakho.speech.AutoCaptions.CANDIDATES.mapNotNull { locale ->
+            app.rakho.speech.AutoCaptions.candidates(runCatching { graph.voskSpeech.models.map { it.locale } }.getOrDefault(emptyList())).mapNotNull { locale ->
                 val status = try { graph.speech.availability(locale) } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     app.rakho.speech.SpeechAvailability.UNAVAILABLE

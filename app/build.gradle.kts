@@ -143,6 +143,8 @@ dependencies {
     implementation(libs.mlkit.translate)
     // On-device captions from speech (issue #107). Beta; languages depend on the phone.
     implementation(libs.mlkit.speech)
+    // Offline speech recognition on every phone, where Google's isn't there (issue #112).
+    implementation(libs.vosk.android)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

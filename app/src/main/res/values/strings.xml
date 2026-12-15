@@ -92,10 +92,12 @@
     <string name="done_translated">Captions translated</string>
     <string name="settings_language_packs">Language packs</string>
     <string name="settings_language_packs_none">No language packs downloaded.</string>
+    <string name="settings_pack_translation">translation</string>
+    <string name="settings_pack_speech">speech recognition</string>
     <string name="settings_language_pack_delete">Delete</string>
     <string name="auto_tool">Auto captions</string>
     <string name="auto_title">Captions from speech</string>
-    <string name="auto_note">Rakho listens to your clips\' sound on this phone and writes captions with their timing. Music is left out. You can edit every caption after.</string>
+    <string name="auto_note">Rakho listens to your clips\' sound on this phone and writes captions with their timing. Music is left out. You can edit every caption after. It uses Google\'s speech recognition where your phone has it, and otherwise a free offline model (about 40 MB per language, downloaded once).</string>
     <string name="auto_checking">Checking which languages this phone can recognise…</string>
     <string name="auto_none">This phone can\'t turn speech into captions yet. It needs Google\'s on-device speech recognition, which recent Android phones get through system updates.</string>
     <string name="auto_spoken">Spoken language</string>

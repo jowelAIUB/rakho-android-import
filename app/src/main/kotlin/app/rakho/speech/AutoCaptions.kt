@@ -59,5 +59,9 @@ class AutoCaptions(private val engine: SpeechEngine, private val renderSpeech: s
             "ar-EG", "he-IL", "fa-IR", "hi-IN", "bn-BD", "bn-IN", "ur-PK", "ta-IN", "te-IN", "mr-IN", "gu-IN", "kn-IN",
             "ml-IN", "th-TH", "vi-VN", "id-ID", "ms-MY", "fil-PH", "ja-JP", "ko-KR", "zh-CN", "zh-TW", "sw-KE",
         ).map(Locale::forLanguageTag)
+
+        /** [CANDIDATES] plus every language an offline model exists for (issue #112). */
+        fun candidates(offline: List<Locale>): List<Locale> =
+            (CANDIDATES + offline.filter { o -> CANDIDATES.none { it.language == o.language } }).distinct()
     }
 }
