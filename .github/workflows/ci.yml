@@ -177,7 +177,7 @@ jobs:
       # repository variable CODE_SCANNING=true once it is available. Lint itself gates the build.
       - name: Upload lint SARIF
         if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && (!github.event.repository.private || vars.CODE_SCANNING == 'true')
-        uses: github/codeql-action/upload-sarif@ffc7fcb0bf2af26a8781c331b5da2f3c9cbe7a2e # v4.39.6
+        uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
         with:
           sarif_file: app/build/reports/lint-results-debug.sarif
           category: android-lint
@@ -213,7 +213,7 @@ jobs:
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Connected tests (end-to-end export class runs in the e2e job)
-        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
@@ -284,7 +284,7 @@ jobs:
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Standard and rescued exports on the emulator
-        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: ${{ matrix.api }}
           arch: x86_64
@@ -385,7 +385,7 @@ jobs:
       - name: Build test APKs
         run: tools/ci/gradle_retry.sh assembleDebug assembleDebugAndroidTest
       - name: Smoke, editor preview and trim on Android 17
-        uses: reactivecircus/android-emulator-runner@c9c93e6ba9c4194322e114c40970d5983d9a07cc # v2.38.0
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           # Quoted: SDK packages are android-37.0, and YAML would read 37.0 as 37.
           api-level: "37.0"
