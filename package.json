@@ -14,7 +14,7 @@
   "devDependencies": {
     "lucide": "1.8.0",
     "playwright": "1.62.1",
-    "sharp": "0.35.5",
+    "sharp": "0.35.6",
     "jszip": "3.10.1",
     "marked": "17.0.5"
   }
